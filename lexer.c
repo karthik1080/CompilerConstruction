@@ -5,12 +5,44 @@
 #define TOK_LEN 100
 #define MAX_LINE 1000
 #define MAX_TOKENS 10000
-#define MAX_TOKEN_ASCII 126
+#define MAX_ASCII 126
 #define CHAR_GROUPS 133
 #define DFA_STATES 61
 
+// Enum containing all token types
+typedef enum {
+	TK_LT,
+	TK_LE,
+	TK_ASSIGNOP,
+	TK_COMMENT,
+	TK_AND,
+	TK_OR,
+	TK_NOT,
+	TK_EQ,
+	TK_GT,
+	TK_GE,
+	TK_NE,
+	TK_ID,
+	TK_NUM,
+	TK_RNUM,
+	TK_FUNID,
+	TK_RUID,
+	TK_SQL,
+	TK_SQR,
+	TK_COMMA,
+	TK_SEM,
+	TK_COLON,
+	TK_DOT,
+	TK_OP,
+	TK_CL,
+	TK_PLUS,
+	TK_MINUS,
+	TK_MUL,
+	TK_DIV
+} Token_ID;
+
 typedef struct {
-	int token_id;
+	Token_ID token_id;
 	char lexeme[TOK_LEN];
 } Token;
 
@@ -22,7 +54,171 @@ int accept[DFA_STATES], token_info[DFA_STATES];
  * Create the DFA
  */
 void init_dfa() {
+	memset(accept, -1, sizeof(accept));
+	memset(token_info, -1, sizeof(token_info));
+	for (int i = 0; i < DFA_STATES; i++) {
+		memset(transition_table[i], -1, sizeof(transition_table[i]));
+	}
 
+	transition_table[0]['!'] = 20;
+	transition_table[0]['"'] = 51;
+	transition_table[0]['#'] = 46;
+	transition_table[0]['%'] = 7;
+	transition_table[0]['&'] = 8;
+	transition_table[0]['('] = 55;
+	transition_table[0][')'] = 56;
+	transition_table[0]['*'] = 59;
+	transition_table[0]['+'] = 57;
+	transition_table[0]['-'] = 58;
+	transition_table[0]['.'] = 54;
+	transition_table[0]['/'] = 60;
+	transition_table[0][':'] = 53;
+	transition_table[0]['<'] = 1;
+	transition_table[0]['='] = 15;
+	transition_table[0]['>'] = 17;
+	transition_table[0]['@'] = 11;
+	transition_table[0]['['] = 49;
+	transition_table[0][']'] = 50;
+	transition_table[0]['_'] = 41;
+	transition_table[0]['~'] = 14;
+	transition_table[0][127] = 22;
+	transition_table[0][128] = 24;
+	transition_table[0][129] = 28;
+	transition_table[0][130] = 28;
+	transition_table[0][';'] = 52;
+	transition_table[1]['-'] = 4;
+	transition_table[1]['='] = 3;
+	transition_table[1][132] = 2;
+	transition_table[11]['@'] = 12;
+	transition_table[12]['@'] = 13;
+	transition_table[15]['='] = 16;
+	transition_table[17]['='] = 19;
+	transition_table[17][132] = 18;
+	transition_table[20]['='] = 21;
+	transition_table[22][127] = 22;
+	transition_table[22][128] = 22;
+	transition_table[22][132] = 23;
+	transition_table[24][127] = 22;
+	transition_table[24][128] = 22;
+	transition_table[24][129] = 25;
+	transition_table[24][132] = 23;
+	transition_table[25][128] = 25;
+	transition_table[25][129] = 26;
+	transition_table[25][132] = 27;
+	transition_table[26][129] = 26;
+	transition_table[26][132] = 27;
+	transition_table[28]['.'] = 30;
+	transition_table[28][129] = 28;
+	transition_table[28][130] = 28;
+	transition_table[28][132] = 29;
+	transition_table[30][129] = 31;
+	transition_table[30][130] = 31;
+	transition_table[31][129] = 32;
+	transition_table[31][130] = 32;
+	transition_table[32][131] = 34;
+	transition_table[32][132] = 33;
+	transition_table[34]['+'] = 38;
+	transition_table[34]['-'] = 38;
+	transition_table[34][129] = 36;
+	transition_table[34][130] = 36;
+	transition_table[34][132] = 35;
+	transition_table[36][129] = 37;
+	transition_table[36][130] = 37;
+	transition_table[38][129] = 39;
+	transition_table[38][130] = 39;
+	transition_table[39][129] = 40;
+	transition_table[39][130] = 40;
+	transition_table[4]['-'] = 5;
+	transition_table[41][127] = 42;
+	transition_table[41][128] = 42;
+	transition_table[41][131] = 42;
+	transition_table[41][132] = 42;
+	transition_table[42][127] = 42;
+	transition_table[42][128] = 42;
+	transition_table[42][129] = 44;
+	transition_table[42][130] = 44;
+	transition_table[42][131] = 42;
+	transition_table[42][132] = 42;
+	transition_table[42][132] = 43;
+	transition_table[44][129] = 44;
+	transition_table[44][130] = 44;
+	transition_table[44][132] = 45;
+	transition_table[46][127] = 47;
+	transition_table[46][128] = 47;
+	transition_table[47][127] = 47;
+	transition_table[47][128] = 47;
+	transition_table[47][132] = 48;
+	transition_table[5]['-'] = 6;
+	transition_table[8]['&'] = 9;
+	transition_table[9]['&'] = 10;
+
+	accept[51] = 0;
+	accept[7] = 0;
+	accept[55] = 0;
+	accept[56] = 0;
+	accept[59] = 0;
+	accept[57] = 0;
+	accept[58] = 0;
+	accept[54] = 0;
+	accept[60] = 0;
+	accept[53] = 0;
+	accept[49] = 0;
+	accept[50] = 0;
+	accept[14] = 0;
+	accept[52] = 0;
+	accept[3] = 0;
+	accept[2] = 1;
+	accept[13] = 0;
+	accept[16] = 0;
+	accept[19] = 0;
+	accept[18] = 1;
+	accept[21] = 0;
+	accept[23] = 1;
+	accept[27] = 1;
+	accept[29] = 1;
+	accept[33] = 1;
+	accept[35] = 2;
+	accept[37] = 0;
+	accept[40] = 0;
+	accept[43] = 1;
+	accept[45] = 1;
+	accept[48] = 1;
+	accept[6] = 0;
+	accept[10] = 0;
+
+	token_info[51] = TK_COMMA;
+	token_info[7] = TK_COMMENT;
+	token_info[55] = TK_OP;
+	token_info[56] = TK_CL;
+	token_info[59] = TK_MUL;
+	token_info[57] = TK_PLUS;
+	token_info[58] = TK_MINUS;
+	token_info[54] = TK_DOT;
+	token_info[60] = TK_DIV;
+	token_info[53] = TK_COLON;
+	token_info[49] = TK_SQL;
+	token_info[50] = TK_SQR;
+	token_info[14] = TK_NOT;
+	token_info[52] = TK_SEM;
+	token_info[3] = TK_LE;
+	token_info[2] = TK_LT;
+	token_info[13] = TK_OR;
+	token_info[16] = TK_EQ;
+	token_info[19] = TK_GE;
+	token_info[18] = TK_GT;
+	token_info[21] = TK_NE;
+	token_info[23] = -1; //TODO: return(get_token_code);
+	token_info[27] = TK_ID;
+	token_info[29] = TK_NUM;
+	token_info[33] = TK_RNUM;
+	token_info[35] = TK_RNUM;
+	token_info[37] = TK_RNUM;
+	token_info[40] = TK_RNUM;
+	token_info[43] = -1; //TODO: return(get_token_code);
+	token_info[45] = TK_FUNID;
+	token_info[48] = TK_RUID;
+	token_info[6] = TK_ASSIGNOP;
+	token_info[10] = TK_AND;
 }
 
 /*
@@ -51,17 +247,17 @@ int read_file(char *file_name, char *file_buf) {
  * Largest character with a special group has ASCII value 126
  */
 int char_to_group(char c) {
-	if (c == 'a' || c >= 'e' && c <= 'z') return MAX_TOKEN_ASCII + 1; // [a|e-z]
-	if (c >= 'b' && c <= 'd') return MAX_TOKEN_ASCII + 2; // [b-d]
-	if (c >= '2' && c <= '7') return MAX_TOKEN_ASCII + 3; // [2-7]
-	if (c >= '0' && c <= '1' || c >= '8' && c <= '9') return MAX_TOKEN_ASCII + 4; // [0-1|8-9]
-	if (c >= 'A' && c <= 'D' || c >= 'F' && c <= 'Z') return MAX_TOKEN_ASCII + 5; // [A-D|F-Z]
-	if (c > MAX_TOKEN_ASCII) return MAX_TOKEN_ASCII + 6; // Other
+	if (c == 'a' || c >= 'e' && c <= 'z') return MAX_ASCII + 1; // [a|e-z]
+	if (c >= 'b' && c <= 'd') return MAX_ASCII + 2; // [b-d]
+	if (c >= '2' && c <= '7') return MAX_ASCII + 3; // [2-7]
+	if (c >= '0' && c <= '1' || c >= '8' && c <= '9') return MAX_ASCII + 4; // [0-1|8-9]
+	if (c >= 'A' && c <= 'D' || c >= 'F' && c <= 'Z') return MAX_ASCII + 5; // [A-D|F-Z]
+	if (c > MAX_ASCII) return MAX_ASCII + 6; // Other
 	return c;
 }
 
 /* 
- * Advances DFS by one step
+ * Advances DFA by one step
  * Returns -2 if invalid character
  * Returns -1 if not immediately accepted
  * Returns x (x >= 0) if token accepted where x is the number of retractions
@@ -116,6 +312,9 @@ void remove_comments(char *file_buf, char *new_file) {
 	new_file[j] = '\0';
 }
 
+/*
+ * Main function
+ */
 int main(int argc, char *argv[]) {
 	if (argc != 2) {
 		printf("Invalid arguments\n");
