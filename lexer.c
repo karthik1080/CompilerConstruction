@@ -9,6 +9,134 @@
 #define CHAR_GROUPS 133
 #define DFA_STATES 61
 
+// Enum containing all token types
+typedef enum {
+	TK_LT,
+	TK_LE,
+	TK_ASSIGNOP,
+	TK_COMMENT,
+	TK_AND,
+	TK_OR,
+	TK_NOT,
+	TK_EQ,
+	TK_GT,
+	TK_GE,
+	TK_NE,
+	TK_ID,
+	TK_NUM,
+	TK_RNUM,
+	TK_FUNID,
+	TK_RUID,
+	TK_SQL,
+	TK_SQR,
+	TK_COMMA,
+	TK_SEM,
+	TK_COLON,
+	TK_DOT,
+	TK_OP,
+	TK_CL,
+	TK_PLUS,
+	TK_MINUS,
+	TK_MUL,
+	TK_DIV,
+	TK_FIELDID,
+	TK_WITH,
+	TK_PARAMETERS,
+	TK_END,
+	TK_WHILE,
+	TK_UNION,
+	TK_ENDUNION,
+	TK_DEFINETYPE,
+	TK_AS,
+	TK_TYPE,
+	TK_MAIN,
+	TK_GLOBAL,
+	TK_PARAMETER,
+	TK_LIST,
+	TK_INPUT,
+	TK_OUTPUT,
+	TK_INT,
+	TK_REAL,
+	TK_ENDWHILE,
+	TK_IF,
+	TK_THEN,
+	TK_ENDIF,
+	TK_READ,
+	TK_WRITE,
+	TK_RETURN,
+	TK_CALL,
+	TK_RECORD,
+	TK_ENDRECORD,
+	TK_ELSE,
+} Token_ID;
+
+typedef struct {
+	Token_ID token_id;
+	int lineno;
+	char lexeme[TOK_LEN];
+} Token;
+
+// Token names
+const char* token_name[] = {
+	"TK_LT",
+	"TK_LE",
+	"TK_ASSIGNOP",
+	"TK_COMMENT",
+	"TK_AND",
+	"TK_OR",
+	"TK_NOT",
+	"TK_EQ",
+	"TK_GT",
+	"TK_GE",
+	"TK_NE",
+	"TK_ID",
+	"TK_NUM",
+	"TK_RNUM",
+	"TK_FUNID",
+	"TK_RUID",
+	"TK_SQL",
+	"TK_SQR",
+	"TK_COMMA",
+	"TK_SEM",
+	"TK_COLON",
+	"TK_DOT",
+	"TK_OP",
+	"TK_CL",
+	"TK_PLUS",
+	"TK_MINUS",
+	"TK_MUL",
+	"TK_DIV",
+	"TK_FIELDID",
+	"TK_WITH",
+	"TK_PARAMETERS",
+	"TK_END",
+	"TK_WHILE",
+	"TK_UNION",
+	"TK_ENDUNION",
+	"TK_DEFINETYPE",
+	"TK_AS",
+	"TK_TYPE",
+	"TK_MAIN",
+	"TK_GLOBAL",
+	"TK_PARAMETER",
+	"TK_LIST",
+	"TK_INPUT",
+	"TK_OUTPUT",
+	"TK_INT",
+	"TK_REAL",
+	"TK_ENDWHILE",
+	"TK_IF",
+	"TK_THEN",
+	"TK_ENDIF",
+	"TK_READ",
+	"TK_WRITE",
+	"TK_RETURN",
+	"TK_CALL",
+	"TK_RECORD",
+	"TK_ENDRECORD",
+	"TK_ELSE",
+};
+
 // DFA related structures
 int transition_table[DFA_STATES][CHAR_GROUPS];
 int accept[DFA_STATES], token_info[DFA_STATES];
@@ -47,6 +175,7 @@ void init_dfa() {
 	fill(transition_table[44], 45, CHAR_GROUPS);
 	fill(transition_table[47], 48, CHAR_GROUPS);
 
+	// DFA transition rules
 	transition_table[0]['!'] = 20;
 	transition_table[0][','] = 51;
 	transition_table[0]['#'] = 46;
@@ -137,6 +266,7 @@ void init_dfa() {
 	transition_table[8]['&'] = 9;
 	transition_table[9]['&'] = 10;
 
+	// DFA state acceptance rules
 	accept[51] = 0;
 	accept[7] = 0;
 	accept[55] = 0;
@@ -171,6 +301,7 @@ void init_dfa() {
 	accept[6] = 0;
 	accept[10] = 0;
 
+	// DFA token_info for accepted states
 	token_info[51] = TK_COMMA;
 	token_info[7] = TK_COMMENT;
 	token_info[55] = TK_OP;
@@ -192,18 +323,62 @@ void init_dfa() {
 	token_info[19] = TK_GE;
 	token_info[18] = TK_GT;
 	token_info[21] = TK_NE;
-	token_info[23] = TK_TK_CODE; //TODO: return(get_token_code);
+	token_info[23] = TK_ID;
 	token_info[27] = TK_ID;
 	token_info[29] = TK_NUM;
 	token_info[33] = TK_RNUM;
 	token_info[35] = TK_RNUM;
 	token_info[37] = TK_RNUM;
 	token_info[40] = TK_RNUM;
-	token_info[43] = TK_TK_CODE; //TODO: return(get_token_code);
+	token_info[43] = TK_ID;
 	token_info[45] = TK_FUNID;
 	token_info[48] = TK_RUID;
 	token_info[6] = TK_ASSIGNOP;
 	token_info[10] = TK_AND;
+}
+
+/*
+ * Check if a TK_ID lexeme is actually a keyword
+ * Returns the keyword token ID if matched, else TK_ID
+ */
+Token_ID get_keyword_token(int dfa, const char *lexeme) {
+	struct { const char *word; Token_ID id; } keywords[] = {
+		{"with", TK_WITH},
+		{"parameters", TK_PARAMETERS},
+		{"end", TK_END},
+		{"while", TK_WHILE},
+		{"union", TK_UNION},
+		{"endunion", TK_ENDUNION},
+		{"definetype", TK_DEFINETYPE},
+		{"as", TK_AS},
+		{"type", TK_TYPE},
+		{"_main", TK_MAIN},
+		{"global", TK_GLOBAL},
+		{"parameter", TK_PARAMETER},
+		{"list", TK_LIST},
+		{"input", TK_INPUT},
+		{"output", TK_OUTPUT},
+		{"int", TK_INT},
+		{"real", TK_REAL},
+		{"endwhile", TK_ENDWHILE},
+		{"if", TK_IF},
+		{"then", TK_THEN},
+		{"endif", TK_ENDIF},
+		{"read", TK_READ},
+		{"write", TK_WRITE},
+		{"return", TK_RETURN},
+		{"call", TK_CALL},
+		{"record", TK_RECORD},
+		{"endrecord", TK_ENDRECORD},
+		{"else", TK_ELSE},
+	};
+	int n = sizeof(keywords) / sizeof(keywords[0]);
+	for (int i = 0; i < n; i++) {
+		if (strcmp(lexeme, keywords[i].word) == 0) {
+			return keywords[i].id;
+		}
+	}
+	return token_info[dfa];
 }
 
 /*
@@ -263,11 +438,11 @@ int advance_dfa(char c, int *dfa, char *curr_lexeme, int lexeme_length) {
  * Creates new token from current dfa state
  */
 void create_token(Token *token, int dfa, char *curr_lexeme, int lexeme_length, int lineno) {
-	token->token_id = token_info[dfa];
 	curr_lexeme[lexeme_length - accept[dfa]] = '\0';
+	token->token_id = get_keyword_token(dfa, curr_lexeme);
 	token->lineno = lineno;
 	strcpy(token->lexeme, curr_lexeme);
-	printf("Token at line %d: %d -> '%s'\n", token->lineno, token->token_id, token->lexeme);
+	printf("Token at line %d: %s -> '%s'\n", token->lineno, token_name[token->token_id], token->lexeme);
 	curr_lexeme[0] = '\0';
 }
 
@@ -315,7 +490,7 @@ int get_tokens(char *file_name, Token tokens[]) {
 	printf("Starting lexical analysis\n");
 	int lineno = 1, in_comment = 0, token_no = 0, length = strlen(file_buf);
 	char curr_lexeme[TOK_LEN];
-	int dfa = 0, lexeme_length = 0, i = 0;
+	int dfa = 0, lexeme_length = 0, i = 0, error = 0;
 	for (int i = 0; i < length; i++) {
 		switch(file_buf[i]) {
 		case '\n':
@@ -342,8 +517,12 @@ int get_tokens(char *file_name, Token tokens[]) {
 			int status = advance_dfa(file_buf[i], &dfa, curr_lexeme, lexeme_length);
 			lexeme_length++;
 			if (status == -2) {
-				printf("Error on line %d during tokenization\n", lineno);
-				return 0;
+				curr_lexeme[lexeme_length] = '\0';
+				printf("Error on line %d. Invalid lexeme %s\n", lineno, curr_lexeme);
+				dfa = 0;
+				lexeme_length = 0;
+				error = 1;
+				continue;
 			}
 			if (status == -1) {
 				continue;
@@ -358,17 +537,17 @@ int get_tokens(char *file_name, Token tokens[]) {
 		}
 	}
 	if (dfa != 0) {
-		printf("Error on line %d during tokenization\n", lineno);
-		return 0;
+		printf("Error on line %d. Invalid lexeme %s\n", lineno, curr_lexeme);
+		error = 1;
 	}
 
 	printf("Lexical analysis complete\n");
-	return 1;
+	return !error;
 }
 
 /*
  * Main function
- 
+ */
 int main(int argc, char *argv[]) {
 	if (argc != 2) {
 		printf("Invalid arguments\n");
@@ -384,4 +563,4 @@ int main(int argc, char *argv[]) {
 	char *file_name = argv[1];
 	Token tokens[MAX_TOKENS];
 	get_tokens(file_name, tokens);
-}*/
+}
