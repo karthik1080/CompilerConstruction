@@ -694,7 +694,7 @@ void ComputeFirstAndFollowSets(Grammar G, FirstAndFollow *FF) {
     computeFOLLOW(G, FF);
 }
 
-int main() {
+/* int main() {
 
     FirstAndFollow FF;
 
@@ -714,5 +714,5 @@ int main() {
     parseInputSourceCode("t3.txt", G, &FF, parseTable);
 
     return 0;
-}
+} */
 

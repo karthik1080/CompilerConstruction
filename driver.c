@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <time.h>
 #include "lexer.h"
 
 /*
@@ -43,6 +44,7 @@ int main(int argc, char *argv[]) {
 		return 0;
 	}
 
+	double parser_cpu_time = -1;
 	while (1) {
 		// Print menu
 		printf("0. Exit\n");
@@ -82,9 +84,18 @@ int main(int argc, char *argv[]) {
 		}
 		else if (operation == 4) {
 			// Display time
-			// TODO
+			if (parser_cpu_time == -1) {
+				printf("Lexer and/or parser have not run\n");
+				printf("Select operation 3 first\n");
+			}
+			else {
+				printf("Lexer and parser perform time taken\n");
+				printf("Execution CPU time: %f\n", parser_cpu_time);
+				printf("Execution time (seconds): %f\n", parser_cpu_time / CLOCKS_PER_SEC);
+			}
 		}
 		else {
+			// Invalid operation
 			printf("Invalid operation selected\n");
 		}
 	}
