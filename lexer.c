@@ -44,6 +44,7 @@ typedef enum {
 
 typedef struct {
 	Token_ID token_id;
+	int lineno;
 	char lexeme[TOK_LEN];
 } Token;
 
@@ -86,7 +87,7 @@ void init_dfa() {
 	fill(transition_table[47], 48, CHAR_GROUPS);
 
 	transition_table[0]['!'] = 20;
-	transition_table[0]['"'] = 51;
+	transition_table[0][','] = 51;
 	transition_table[0]['#'] = 46;
 	transition_table[0]['%'] = 7;
 	transition_table[0]['&'] = 8;
@@ -300,11 +301,12 @@ int advance_dfa(char c, int *dfa, char *curr_lexeme, int lexeme_length) {
 /*
  * Creates new token from current dfa state
  */
-void create_token(Token *token, int dfa, char *curr_lexeme, int lexeme_length) {
+void create_token(Token *token, int dfa, char *curr_lexeme, int lexeme_length, int lineno) {
 	token->token_id = token_info[dfa];
 	curr_lexeme[lexeme_length - accept[dfa]] = '\0';
+	token->lineno = lineno;
 	strcpy(token->lexeme, curr_lexeme);
-	printf("Token: %d -> '%s'\n", token->token_id, token->lexeme);
+	printf("Token at line %d: %d -> '%s'\n", token->lineno, token->token_id, token->lexeme);
 	curr_lexeme[0] = '\0';
 }
 
@@ -368,9 +370,11 @@ int main(int argc, char *argv[]) {
 	for (int i = 0; i < length; i++) {
 		switch(file_buf[i]) {
 		case '\n':
+			if (dfa == 0) {
+				lineno++;
+			}
 			if (in_comment) {
 				in_comment = 0;
-				lineno++;
 			}
 		case ' ':
 		case '\t':
@@ -392,17 +396,16 @@ int main(int argc, char *argv[]) {
 				printf("Error on line %d during tokenization\n", lineno);
 				return 0;
 			}
-			if (status < 0) {
+			if (status == -1) {
 				continue;
 			}
 
+			create_token(&tokens[token_no], dfa, curr_lexeme, lexeme_length, lineno);
 			i -= status;
-			create_token(&tokens[token_no], dfa, curr_lexeme, lexeme_length);
 			dfa = 0;
 			lexeme_length = 0;
 			token_no++;
 			in_comment = file_buf[i] == '%';
-			lineno += file_buf[i] == '\n';
 		}
 	}
 	if (dfa != 0) {
