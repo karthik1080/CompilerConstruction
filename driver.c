@@ -1,0 +1,91 @@
+#include <stdio.h>
+#include "lexer.h"
+
+/*
+ * Read file and put contents in character buffer
+ */
+int read_file(char *file_name, char *file_buf) {
+	FILE *fptr = fopen(file_name, "r");
+	if (fptr == NULL) {
+		return 0;
+	}
+
+	int i = 0;
+	char c;
+	while ((c = fgetc(fptr)) != EOF) {
+		file_buf[i++] = c;
+	}
+	file_buf[i] = '\0';
+	fclose(fptr);
+	return 1;
+}
+
+/*
+ * Main function
+ */
+int main(int argc, char *argv[]) {
+	if (argc != 2) {
+		printf("Invalid arguments\n");
+		printf("Instructions: \n");
+		printf("./main source.txt\n");
+		return 0;
+	}
+
+	// Initialize the DFA
+	init_dfa();
+
+	// Read source file
+	char *file_name = argv[1];
+	char file_buf[MAX_CHARS];
+	printf("Source file name: %s\n", file_name);
+	if (!read_file(file_name, file_buf)) {
+		printf("File not found\n");
+		return 0;
+	}
+
+	while (1) {
+		// Print menu
+		printf("0. Exit\n");
+		printf("1. Remove comments\n");
+		printf("2. Print token list\n");
+		printf("3. Verify syntactic correctness\n");
+		printf("4. Display time\n");
+		printf("Enter operation: ");
+
+		int operation;
+		scanf("%d", &operation);
+
+		if (operation == 0) {
+			// Exit
+			char new_buf[MAX_CHARS];
+			break;
+		}
+		else if (operation == 1) {
+			// Remove comments
+			char new_buf[MAX_CHARS];
+			remove_comments(file_buf, new_buf);
+			printf("Cleaned code:\n%s", new_buf);
+		}
+		else if (operation == 2) {
+			// Print token list
+			Token tokens[MAX_TOKENS];
+			if (get_tokens(file_buf, tokens)) {
+				printf("Lexical analysis successful!\n");
+			}
+			else {
+				printf("Lexical analysis unsuccessful!\n");
+			}
+		}
+		else if (operation == 3) {
+			// Verify syntactic correctness
+			// TODO
+		}
+		else if (operation == 4) {
+			// Display time
+			// TODO
+		}
+		else {
+			printf("Invalid operation selected\n");
+		}
+	}
+}

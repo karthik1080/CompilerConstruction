@@ -1,141 +1,6 @@
 #include <stdio.h>
 #include <string.h>
-
-#define MAX_CHARS 1000000
-#define TOK_LEN 100
-#define MAX_LINE 1000
-#define MAX_TOKENS 10000
-#define MAX_ASCII 126
-#define CHAR_GROUPS 133
-#define DFA_STATES 61
-
-// Enum containing all token types
-typedef enum {
-	TK_LT,
-	TK_LE,
-	TK_ASSIGNOP,
-	TK_COMMENT,
-	TK_AND,
-	TK_OR,
-	TK_NOT,
-	TK_EQ,
-	TK_GT,
-	TK_GE,
-	TK_NE,
-	TK_ID,
-	TK_NUM,
-	TK_RNUM,
-	TK_FUNID,
-	TK_RUID,
-	TK_SQL,
-	TK_SQR,
-	TK_COMMA,
-	TK_SEM,
-	TK_COLON,
-	TK_DOT,
-	TK_OP,
-	TK_CL,
-	TK_PLUS,
-	TK_MINUS,
-	TK_MUL,
-	TK_DIV,
-	TK_FIELDID,
-	TK_WITH,
-	TK_PARAMETERS,
-	TK_END,
-	TK_WHILE,
-	TK_UNION,
-	TK_ENDUNION,
-	TK_DEFINETYPE,
-	TK_AS,
-	TK_TYPE,
-	TK_MAIN,
-	TK_GLOBAL,
-	TK_PARAMETER,
-	TK_LIST,
-	TK_INPUT,
-	TK_OUTPUT,
-	TK_INT,
-	TK_REAL,
-	TK_ENDWHILE,
-	TK_IF,
-	TK_THEN,
-	TK_ENDIF,
-	TK_READ,
-	TK_WRITE,
-	TK_RETURN,
-	TK_CALL,
-	TK_RECORD,
-	TK_ENDRECORD,
-	TK_ELSE,
-} Token_ID;
-
-typedef struct {
-	Token_ID token_id;
-	int lineno;
-	char lexeme[TOK_LEN];
-} Token;
-
-// Token names
-const char* token_name[] = {
-	"TK_LT",
-	"TK_LE",
-	"TK_ASSIGNOP",
-	"TK_COMMENT",
-	"TK_AND",
-	"TK_OR",
-	"TK_NOT",
-	"TK_EQ",
-	"TK_GT",
-	"TK_GE",
-	"TK_NE",
-	"TK_ID",
-	"TK_NUM",
-	"TK_RNUM",
-	"TK_FUNID",
-	"TK_RUID",
-	"TK_SQL",
-	"TK_SQR",
-	"TK_COMMA",
-	"TK_SEM",
-	"TK_COLON",
-	"TK_DOT",
-	"TK_OP",
-	"TK_CL",
-	"TK_PLUS",
-	"TK_MINUS",
-	"TK_MUL",
-	"TK_DIV",
-	"TK_FIELDID",
-	"TK_WITH",
-	"TK_PARAMETERS",
-	"TK_END",
-	"TK_WHILE",
-	"TK_UNION",
-	"TK_ENDUNION",
-	"TK_DEFINETYPE",
-	"TK_AS",
-	"TK_TYPE",
-	"TK_MAIN",
-	"TK_GLOBAL",
-	"TK_PARAMETER",
-	"TK_LIST",
-	"TK_INPUT",
-	"TK_OUTPUT",
-	"TK_INT",
-	"TK_REAL",
-	"TK_ENDWHILE",
-	"TK_IF",
-	"TK_THEN",
-	"TK_ENDIF",
-	"TK_READ",
-	"TK_WRITE",
-	"TK_RETURN",
-	"TK_CALL",
-	"TK_RECORD",
-	"TK_ENDRECORD",
-	"TK_ELSE",
-};
+#include "utils.h"
 
 // DFA related structures
 int transition_table[DFA_STATES][CHAR_GROUPS];
@@ -323,14 +188,14 @@ void init_dfa() {
 	token_info[19] = TK_GE;
 	token_info[18] = TK_GT;
 	token_info[21] = TK_NE;
-	token_info[23] = TK_ID;
+	token_info[23] = TK_FIELDID;
 	token_info[27] = TK_ID;
 	token_info[29] = TK_NUM;
 	token_info[33] = TK_RNUM;
 	token_info[35] = TK_RNUM;
 	token_info[37] = TK_RNUM;
 	token_info[40] = TK_RNUM;
-	token_info[43] = TK_ID;
+	token_info[43] = TK_FUNID;
 	token_info[45] = TK_FUNID;
 	token_info[48] = TK_RUID;
 	token_info[6] = TK_ASSIGNOP;
@@ -379,25 +244,6 @@ Token_ID get_keyword_token(int dfa, const char *lexeme) {
 		}
 	}
 	return token_info[dfa];
-}
-
-/*
- * Read file and put contents in character buffer
- */
-int read_file(char *file_name, char *file_buf) {
-	FILE *fptr = fopen(file_name, "r");
-	if (fptr == NULL) {
-		return 0;
-	}
-
-	int i = 0;
-	char c;
-	while ((c = fgetc(fptr)) != EOF) {
-		file_buf[i++] = c;
-	}
-	file_buf[i] = '\0';
-	fclose(fptr);
-	return 1;
 }
 
 /*
@@ -478,14 +324,7 @@ void remove_comments(char *file_buf, char *new_file) {
  * Get token stream
  * Returns 1 if tokenization was successful else 0
  */
-int get_tokens(char *file_name, Token tokens[]) {
-	char file_buf[MAX_CHARS];
-	printf("Source file name: %s\n", file_name);
-	if (!read_file(file_name, file_buf)) {
-		printf("File not found\n");
-		return 0;
-	}
-
+int get_tokens(char *file_buf, Token tokens[]) {
 	// Start tokenization
 	printf("Starting lexical analysis\n");
 	int lineno = 1, in_comment = 0, token_no = 0, length = strlen(file_buf);
@@ -545,22 +384,3 @@ int get_tokens(char *file_name, Token tokens[]) {
 	return !error;
 }
 
-/*
- * Main function
- */
-int main(int argc, char *argv[]) {
-	if (argc != 2) {
-		printf("Invalid arguments\n");
-		printf("Instructions: \n");
-		printf("./lexer source.program\n");
-		return 0;
-	}
-
-	// Initialize the DFA
-	init_dfa();
-
-	// Read source file
-	char *file_name = argv[1];
-	Token tokens[MAX_TOKENS];
-	get_tokens(file_name, tokens);
-}
