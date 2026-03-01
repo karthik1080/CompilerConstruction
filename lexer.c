@@ -339,18 +339,10 @@ void remove_comments(char *file_buf, char *new_file) {
 }
 
 /*
- * Main function
+ * Get token stream
+ * Returns 1 if tokenization was successful else 0
  */
-int main(int argc, char *argv[]) {
-	if (argc != 2) {
-		printf("Invalid arguments\n");
-		printf("Instructions: \n");
-		printf("./lexer source.program\n");
-		return 0;
-	}
-
-	// Read source file
-	char *file_name = argv[1];
+int get_tokens(char *file_name, Token tokens[]) {
 	char file_buf[MAX_CHARS];
 	printf("Source file name: %s\n", file_name);
 	if (!read_file(file_name, file_buf)) {
@@ -358,13 +350,9 @@ int main(int argc, char *argv[]) {
 		return 0;
 	}
 
-	// Initialize the DFA
-	init_dfa();
-
 	// Start tokenization
 	printf("Starting lexical analysis\n");
 	int lineno = 1, in_comment = 0, token_no = 0, length = strlen(file_buf);
-	Token tokens[MAX_TOKENS];
 	char curr_lexeme[TOK_LEN];
 	int dfa = 0, lexeme_length = 0, i = 0;
 	for (int i = 0; i < length; i++) {
@@ -414,4 +402,25 @@ int main(int argc, char *argv[]) {
 	}
 
 	printf("Lexical analysis complete\n");
+	return 1;
+}
+
+/*
+ * Main function
+ */
+int main(int argc, char *argv[]) {
+	if (argc != 2) {
+		printf("Invalid arguments\n");
+		printf("Instructions: \n");
+		printf("./lexer source.program\n");
+		return 0;
+	}
+
+	// Initialize the DFA
+	init_dfa();
+
+	// Read source file
+	char *file_name = argv[1];
+	Token tokens[MAX_TOKENS];
+	get_tokens(file_name, tokens);
 }
