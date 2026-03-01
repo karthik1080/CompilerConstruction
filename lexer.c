@@ -38,7 +38,8 @@ typedef enum {
 	TK_PLUS,
 	TK_MINUS,
 	TK_MUL,
-	TK_DIV
+	TK_DIV,
+	TK_TK_CODE
 } Token_ID;
 
 typedef struct {
@@ -50,8 +51,18 @@ typedef struct {
 int transition_table[DFA_STATES][CHAR_GROUPS];
 int accept[DFA_STATES], token_info[DFA_STATES];
 
+/*
+ * Fills an array with a given value
+ */
+void fill(int arr[], int val, int len) {
+	for (int i = 0; i < len; i++) {
+		arr[i] = val;
+	}
+}
+
 /**
- * Create the DFA
+ * Initialize the DFA
+ * Add transition rules and mark accept states
  */
 void init_dfa() {
 	memset(accept, -1, sizeof(accept));
@@ -59,6 +70,20 @@ void init_dfa() {
 	for (int i = 0; i < DFA_STATES; i++) {
 		memset(transition_table[i], -1, sizeof(transition_table[i]));
 	}
+
+	// "other" transition rules
+	fill(transition_table[1], 2, CHAR_GROUPS);
+	fill(transition_table[17], 18, CHAR_GROUPS);
+	fill(transition_table[22], 23, CHAR_GROUPS);
+	fill(transition_table[24], 23, CHAR_GROUPS);
+	fill(transition_table[25], 27, CHAR_GROUPS);
+	fill(transition_table[26], 27, CHAR_GROUPS);
+	fill(transition_table[28], 29, CHAR_GROUPS);
+	fill(transition_table[32], 33, CHAR_GROUPS);
+	fill(transition_table[34], 35, CHAR_GROUPS);
+	fill(transition_table[42], 43, CHAR_GROUPS);
+	fill(transition_table[44], 45, CHAR_GROUPS);
+	fill(transition_table[47], 48, CHAR_GROUPS);
 
 	transition_table[0]['!'] = 20;
 	transition_table[0]['"'] = 51;
@@ -88,7 +113,6 @@ void init_dfa() {
 	transition_table[0][';'] = 52;
 	transition_table[1]['-'] = 4;
 	transition_table[1]['='] = 3;
-	transition_table[1][132] = 2;
 	transition_table[11]['@'] = 12;
 	transition_table[12]['@'] = 13;
 	transition_table[15]['='] = 16;
@@ -97,7 +121,6 @@ void init_dfa() {
 	transition_table[20]['='] = 21;
 	transition_table[22][127] = 22;
 	transition_table[22][128] = 22;
-	transition_table[22][132] = 23;
 	transition_table[24][127] = 22;
 	transition_table[24][128] = 22;
 	transition_table[24][129] = 25;
@@ -207,14 +230,14 @@ void init_dfa() {
 	token_info[19] = TK_GE;
 	token_info[18] = TK_GT;
 	token_info[21] = TK_NE;
-	token_info[23] = -1; //TODO: return(get_token_code);
+	token_info[23] = TK_TK_CODE; //TODO: return(get_token_code);
 	token_info[27] = TK_ID;
 	token_info[29] = TK_NUM;
 	token_info[33] = TK_RNUM;
 	token_info[35] = TK_RNUM;
 	token_info[37] = TK_RNUM;
 	token_info[40] = TK_RNUM;
-	token_info[43] = -1; //TODO: return(get_token_code);
+	token_info[43] = TK_TK_CODE; //TODO: return(get_token_code);
 	token_info[45] = TK_FUNID;
 	token_info[48] = TK_RUID;
 	token_info[6] = TK_ASSIGNOP;
@@ -263,6 +286,7 @@ int char_to_group(char c) {
  * Returns x (x >= 0) if token accepted where x is the number of retractions
  */
 int advance_dfa(char c, int *dfa, char *curr_lexeme, int lexeme_length) {
+	// printf("%c %d %d\n", c, *dfa, char_to_group(c));
 	curr_lexeme[lexeme_length] = c;
 	lexeme_length++;
 
@@ -278,7 +302,7 @@ int advance_dfa(char c, int *dfa, char *curr_lexeme, int lexeme_length) {
  */
 void create_token(Token *token, int dfa, char *curr_lexeme, int lexeme_length) {
 	token->token_id = token_info[dfa];
-	curr_lexeme[lexeme_length] = '\0';
+	curr_lexeme[lexeme_length - accept[dfa]] = '\0';
 	strcpy(token->lexeme, curr_lexeme);
 	printf("Token: %d -> '%s'\n", token->token_id, token->lexeme);
 	curr_lexeme[0] = '\0';
@@ -332,6 +356,9 @@ int main(int argc, char *argv[]) {
 		return 0;
 	}
 
+	// Initialize the DFA
+	init_dfa();
+
 	// Start tokenization
 	printf("Starting lexical analysis\n");
 	int lineno = 1, in_comment = 0, token_no = 0, length = strlen(file_buf);
@@ -341,25 +368,18 @@ int main(int argc, char *argv[]) {
 	for (int i = 0; i < length; i++) {
 		switch(file_buf[i]) {
 		case '\n':
-			if (dfa != 0) {
-				printf("Error on line %d during tokenization\n", lineno);
-				return 0;
+			if (in_comment) {
+				in_comment = 0;
+				lineno++;
 			}
-			in_comment = 0;
-			lineno++;
-			break;
 		case ' ':
 		case '\t':
 		case '\r':
 		case '\v':
 		case '\f':
-			break;
-		case '%':
-			if (dfa != 0) {
-				printf("Error on line %d during tokenization\n", lineno);
-				return 0;
+			if (dfa == 0) {
+				continue;
 			}
-			in_comment = 1;
 		default:
 			if (in_comment) {
 				continue;
@@ -381,6 +401,8 @@ int main(int argc, char *argv[]) {
 			dfa = 0;
 			lexeme_length = 0;
 			token_no++;
+			in_comment = file_buf[i] == '%';
+			lineno += file_buf[i] == '\n';
 		}
 	}
 	if (dfa != 0) {
