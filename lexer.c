@@ -1,51 +1,13 @@
 #include <stdio.h>
 #include <string.h>
+#include "lexer.h"
+#include <ctype.h>
 
 #define MAX_CHARS 1000000
-#define TOK_LEN 100
 #define MAX_LINE 1000
-#define MAX_TOKENS 10000
 #define MAX_ASCII 126
 #define CHAR_GROUPS 133
 #define DFA_STATES 61
-
-// Enum containing all token types
-typedef enum {
-	TK_LT,
-	TK_LE,
-	TK_ASSIGNOP,
-	TK_COMMENT,
-	TK_AND,
-	TK_OR,
-	TK_NOT,
-	TK_EQ,
-	TK_GT,
-	TK_GE,
-	TK_NE,
-	TK_ID,
-	TK_NUM,
-	TK_RNUM,
-	TK_FUNID,
-	TK_RUID,
-	TK_SQL,
-	TK_SQR,
-	TK_COMMA,
-	TK_SEM,
-	TK_COLON,
-	TK_DOT,
-	TK_OP,
-	TK_CL,
-	TK_PLUS,
-	TK_MINUS,
-	TK_MUL,
-	TK_DIV,
-	TK_TK_CODE
-} Token_ID;
-
-typedef struct {
-	Token_ID token_id;
-	char lexeme[TOK_LEN];
-} Token;
 
 // DFA related structures
 int transition_table[DFA_STATES][CHAR_GROUPS];
@@ -86,7 +48,7 @@ void init_dfa() {
 	fill(transition_table[47], 48, CHAR_GROUPS);
 
 	transition_table[0]['!'] = 20;
-	transition_table[0]['"'] = 51;
+	transition_table[0][','] = 51;
 	transition_table[0]['#'] = 46;
 	transition_table[0]['%'] = 7;
 	transition_table[0]['&'] = 8;
@@ -300,11 +262,12 @@ int advance_dfa(char c, int *dfa, char *curr_lexeme, int lexeme_length) {
 /*
  * Creates new token from current dfa state
  */
-void create_token(Token *token, int dfa, char *curr_lexeme, int lexeme_length) {
+void create_token(Token *token, int dfa, char *curr_lexeme, int lexeme_length, int lineno) {
 	token->token_id = token_info[dfa];
 	curr_lexeme[lexeme_length - accept[dfa]] = '\0';
+	token->lineno = lineno;
 	strcpy(token->lexeme, curr_lexeme);
-	printf("Token: %d -> '%s'\n", token->token_id, token->lexeme);
+	printf("Token at line %d: %d -> '%s'\n", token->lineno, token->token_id, token->lexeme);
 	curr_lexeme[0] = '\0';
 }
 
@@ -337,18 +300,10 @@ void remove_comments(char *file_buf, char *new_file) {
 }
 
 /*
- * Main function
+ * Get token stream
+ * Returns 1 if tokenization was successful else 0
  */
-int main(int argc, char *argv[]) {
-	if (argc != 2) {
-		printf("Invalid arguments\n");
-		printf("Instructions: \n");
-		printf("./lexer source.program\n");
-		return 0;
-	}
-
-	// Read source file
-	char *file_name = argv[1];
+int get_tokens(char *file_name, Token tokens[]) {
 	char file_buf[MAX_CHARS];
 	printf("Source file name: %s\n", file_name);
 	if (!read_file(file_name, file_buf)) {
@@ -356,21 +311,19 @@ int main(int argc, char *argv[]) {
 		return 0;
 	}
 
-	// Initialize the DFA
-	init_dfa();
-
 	// Start tokenization
 	printf("Starting lexical analysis\n");
 	int lineno = 1, in_comment = 0, token_no = 0, length = strlen(file_buf);
-	Token tokens[MAX_TOKENS];
 	char curr_lexeme[TOK_LEN];
 	int dfa = 0, lexeme_length = 0, i = 0;
 	for (int i = 0; i < length; i++) {
 		switch(file_buf[i]) {
 		case '\n':
+			if (dfa == 0) {
+				lineno++;
+			}
 			if (in_comment) {
 				in_comment = 0;
-				lineno++;
 			}
 		case ' ':
 		case '\t':
@@ -392,17 +345,16 @@ int main(int argc, char *argv[]) {
 				printf("Error on line %d during tokenization\n", lineno);
 				return 0;
 			}
-			if (status < 0) {
+			if (status == -1) {
 				continue;
 			}
 
+			create_token(&tokens[token_no], dfa, curr_lexeme, lexeme_length, lineno);
 			i -= status;
-			create_token(&tokens[token_no], dfa, curr_lexeme, lexeme_length);
 			dfa = 0;
 			lexeme_length = 0;
 			token_no++;
 			in_comment = file_buf[i] == '%';
-			lineno += file_buf[i] == '\n';
 		}
 	}
 	if (dfa != 0) {
@@ -411,4 +363,25 @@ int main(int argc, char *argv[]) {
 	}
 
 	printf("Lexical analysis complete\n");
+	return 1;
 }
+
+/*
+ * Main function
+ 
+int main(int argc, char *argv[]) {
+	if (argc != 2) {
+		printf("Invalid arguments\n");
+		printf("Instructions: \n");
+		printf("./lexer source.program\n");
+		return 0;
+	}
+
+	// Initialize the DFA
+	init_dfa();
+
+	// Read source file
+	char *file_name = argv[1];
+	Token tokens[MAX_TOKENS];
+	get_tokens(file_name, tokens);
+}*/
