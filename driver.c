@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <time.h>
 #include "lexer.h"
+#include "parser.h"
 
 /*
  * Read file and put contents in character buffer
@@ -25,7 +26,7 @@ int read_file(char *file_name, char *file_buf) {
  * Main function
  */
 int main(int argc, char *argv[]) {
-	if (argc != 2) {
+	if (argc != 2 && argc != 3) {
 		printf("Invalid arguments\n");
 		printf("Instructions: \n");
 		printf("./main source.txt\n");
@@ -44,18 +45,23 @@ int main(int argc, char *argv[]) {
 		return 0;
 	}
 
+	int operation = -1;
+	if (argc == 3) {
+		operation = atoll(argv[2]);
+	}
+
 	double parser_cpu_time = -1;
 	while (1) {
-		// Print menu
-		printf("0. Exit\n");
-		printf("1. Remove comments\n");
-		printf("2. Print token list\n");
-		printf("3. Verify syntactic correctness\n");
-		printf("4. Display time\n");
-		printf("Enter operation: ");
-
-		int operation;
-		scanf("%d", &operation);
+		if (operation == -1) {
+			// Print menu
+			printf("0. Exit\n");
+			printf("1. Remove comments\n");
+			printf("2. Print token list\n");
+			printf("3. Verify syntactic correctness\n");
+			printf("4. Display time\n");
+			printf("Enter operation: ");
+			scanf("%d", &operation);
+		}
 
 		if (operation == 0) {
 			// Exit
@@ -81,6 +87,7 @@ int main(int argc, char *argv[]) {
 		else if (operation == 3) {
 			// Verify syntactic correctness
 			// TODO
+			main_parser();
 		}
 		else if (operation == 4) {
 			// Display time
@@ -98,5 +105,7 @@ int main(int argc, char *argv[]) {
 			// Invalid operation
 			printf("Invalid operation selected\n");
 		}
+
+		operation = -1;
 	}
 }

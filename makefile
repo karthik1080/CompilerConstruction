@@ -17,4 +17,4 @@ clean:
 	rm -r build
 
 run: main.out
-	./main.out $(file)
+	./main.out $(args)
