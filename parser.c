@@ -105,11 +105,11 @@ void readGrammar(FILE *fp) {
                 char temp[500];
                 strcpy(temp, currentAlt);
 
-                char *token = strtok(temp, " ");
+                char *token = strtok(temp, " \t\r\n");
 
                 while(token != NULL && symbolIndex < MAX_SYMBOLS-1) {
                     strcpy(G.rules[G.productionCount][symbolIndex++], token);
-                    token = strtok(NULL, " ");
+                    token = strtok(NULL, " \t\r\n");
                 }
 
                 G.rules[G.productionCount][symbolIndex][0] = '\0';
@@ -126,11 +126,11 @@ void readGrammar(FILE *fp) {
 
 /* ================= SYMBOL COLLECTION ================= */
 
-char nonTerminals[MAX_SYMBOLS][MAX_LEN];
+/*char nonTerminals[MAX_SYMBOLS][MAX_LEN];
 int nonTerminalCount = 0;
 
 char terminals[MAX_SYMBOLS][MAX_LEN];
-int terminalCount = 0;
+int terminalCount = 0;*/
 
 void collectSymbols(Grammar G, FirstAndFollow *FF) {
 
@@ -171,7 +171,12 @@ void collectSymbols(Grammar G, FirstAndFollow *FF) {
     strcpy(FF->terminals[FF->terminalCount], "$");
     FF->dollarIndex = FF->terminalCount;
     FF->terminalCount++;
+    printf("Terminals collected:\n");
+    for(int i=0;i<FF->terminalCount;i++)
+        printf("%s\n", FF->terminals[i]);
 }
+
+
 
 /* ================= FIRST COMPUTATION ================= */
 
@@ -557,12 +562,20 @@ StackNode* push(StackNode *top, char *symbol) {
 }
 
 StackNode* pop(StackNode *top) {
+    if(top == NULL) return NULL;
     StackNode *temp = top;
     top = top->next;
     free(temp);
     return top;
-
 }
+extern const char* token_name[];
+
+char* tokenIDToString(Token_ID id) {
+    return (char*)token_name[id];
+}
+
+
+
 
 int isTerminalSymbol(FirstAndFollow *FF, char *symbol) {
     return getTerminalIndex(FF, symbol) != -1;
@@ -574,7 +587,8 @@ void parseInputSourceCode(char *testcaseFile,
                           int parseTable[MAX_SYMBOLS][MAX_SYMBOLS])
 {
     Token tokens[10000];
-    init_dfa();
+    int tokenCount = 0;
+    //init_dfa();
     if(!get_tokens(testcaseFile, tokens)) {
         printf("Lexical errors found.\n");
         return;
@@ -594,6 +608,15 @@ void parseInputSourceCode(char *testcaseFile,
 
         char topSymbol[MAX_LEN];
         strcpy(topSymbol, stack->symbol);
+        int tokenCount = 0;
+        while(tokens[tokenCount].lexeme[0] != '\0')
+            tokenCount++;
+
+        tokens[tokenCount].token_id = -1; 
+        if(tokenIndex > tokenCount) {
+            printf("Unexpected end of input\n");
+            return;
+        }
 
         Token currentToken = tokens[tokenIndex];
         while(currentToken.token_id == TK_COMMENT) {
@@ -615,7 +638,7 @@ void parseInputSourceCode(char *testcaseFile,
         /* If top is terminal */
         if(!isNonTerminal(topSymbol)) {
 
-            if(strcmp(topSymbol, currentToken.lexeme) == 0) {
+            if(strcmp(topSymbol, tokenIDToString(currentToken.token_id)) == 0) {
 
                 stack = pop(stack);
                 tokenIndex++;
@@ -634,12 +657,12 @@ void parseInputSourceCode(char *testcaseFile,
 
             int A = getNonTerminalIndex(FF, topSymbol);
 
-            int t = getTerminalIndex(FF, currentToken.lexeme);
+            int t = getTerminalIndex(FF, tokenIDToString(currentToken.token_id));
 
             if(t == -1) {
                 printf("Syntax Error at line %d: unknown token %s\n",
                        currentToken.lineno,
-                       currentToken.lexeme);
+                       tokenIDToString(currentToken.token_id));
                 return;
             }
 
@@ -694,7 +717,7 @@ void ComputeFirstAndFollowSets(Grammar G, FirstAndFollow *FF) {
     computeFOLLOW(G, FF);
 }
 
-int main_parser() {
+int main_parser(char *file_buf) {
 
     FirstAndFollow FF;
 
@@ -704,14 +727,14 @@ int main_parser() {
 
     ComputeFirstAndFollowSets(G, &FF);
 
-    printFirstAndFollow(&FF);
+    //printFirstAndFollow(&FF);
     int parseTable[MAX_SYMBOLS][MAX_SYMBOLS];
 
     createParseTable(G, &FF, parseTable);
 
-    printParseTable(&FF, parseTable);
+    //printParseTable(&FF, parseTable);
 
-    parseInputSourceCode("t3.txt", G, &FF, parseTable);
+    parseInputSourceCode(file_buf, G, &FF, parseTable);
 
     return 0;
 }
