@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
+#include "lexer.h"
+#include <stdlib.h>
 
 #define MAX_PRODUCTIONS 100
 #define MAX_SYMBOLS 130
@@ -531,6 +533,144 @@ void printParseTable(FirstAndFollow *FF,int parseTable[MAX_SYMBOLS][MAX_SYMBOLS]
     }
 }
 
+//================== preditive parser =========
+
+typedef struct parseTreeNode {
+    int isLeaf;                 // 1 = terminal, 0 = non-terminal
+    int symbol;                 // terminal or non-terminal id
+    Token tk;                   // valid if leaf
+    struct parseTreeNode *parent;
+    struct parseTreeNode *child;
+    struct parseTreeNode *sibling;
+} parseTreeNode;
+
+typedef struct StackNode {
+    char symbol[MAX_LEN];
+    struct StackNode *next;
+} StackNode;
+
+StackNode* push(StackNode *top, char *symbol) {
+    StackNode *newNode = malloc(sizeof(StackNode));
+    strcpy(newNode->symbol, symbol);
+    newNode->next = top;
+    return newNode;
+}
+
+StackNode* pop(StackNode *top) {
+    StackNode *temp = top;
+    top = top->next;
+    free(temp);
+    return top;
+
+}
+
+int isTerminalSymbol(FirstAndFollow *FF, char *symbol) {
+    return getTerminalIndex(FF, symbol) != -1;
+}
+
+void parseInputSourceCode(char *testcaseFile,
+                          Grammar G,
+                          FirstAndFollow *FF,
+                          int parseTable[MAX_SYMBOLS][MAX_SYMBOLS])
+{
+    Token tokens[10000];
+    init_dfa();
+    if(!get_tokens(testcaseFile, tokens)) {
+        printf("Lexical errors found.\n");
+        return;
+    }
+
+    int tokenIndex = 0;
+
+    StackNode *stack = NULL;
+
+    /* Push $ */
+    stack = push(stack, "$");
+
+    /* Push start symbol */
+    stack = push(stack, G.rules[0][0]);
+
+    while(stack != NULL) {
+
+        char topSymbol[MAX_LEN];
+        strcpy(topSymbol, stack->symbol);
+
+        Token currentToken = tokens[tokenIndex];
+        while(currentToken.token_id == TK_COMMENT) {
+            tokenIndex++;
+            currentToken = tokens[tokenIndex];
+        }   
+        /* If top is $ */
+        if(strcmp(topSymbol, "$") == 0) {
+
+            if(currentToken.token_id == -1) {
+                printf("Input source code is syntactically correct...........\n");
+            } else {
+                printf("Syntax Error at line %d: extra input after parsing\n",
+                       currentToken.lineno);
+            }
+            return;
+        }
+
+        /* If top is terminal */
+        if(!isNonTerminal(topSymbol)) {
+
+            if(strcmp(topSymbol, currentToken.lexeme) == 0) {
+
+                stack = pop(stack);
+                tokenIndex++;
+            }
+            else {
+                printf("Syntax Error at line %d: expected %s but found %s\n",
+                       currentToken.lineno,
+                       topSymbol,
+                       currentToken.lexeme);
+                return;
+            }
+        }
+
+        /* If top is non-terminal */
+        else {
+
+            int A = getNonTerminalIndex(FF, topSymbol);
+
+            int t = getTerminalIndex(FF, currentToken.lexeme);
+
+            if(t == -1) {
+                printf("Syntax Error at line %d: unknown token %s\n",
+                       currentToken.lineno,
+                       currentToken.lexeme);
+                return;
+            }
+
+            int prodIndex = parseTable[A][t];
+
+            if(prodIndex == -1) {
+                printf("Syntax Error at line %d near %s\n",
+                       currentToken.lineno,
+                       currentToken.lexeme);
+                return;
+            }
+
+            stack = pop(stack);
+
+            /* Push RHS in reverse */
+            int count = 0;
+            while(G.rules[prodIndex][count+1][0] != '\0')
+                count++;
+
+            for(int i = count; i >= 1; i--) {
+
+                if(strcmp(G.rules[prodIndex][i], "eps") != 0)
+                    stack = push(stack, G.rules[prodIndex][i]);
+            }
+        }
+    }
+}
+
+
+
+
 
 /* ================= MAIN ================= */
 
@@ -570,6 +710,9 @@ int main() {
     createParseTable(G, &FF, parseTable);
 
     printParseTable(&FF, parseTable);
+
+    parseInputSourceCode("t3.txt", G, &FF, parseTable);
+
     return 0;
 }
 
