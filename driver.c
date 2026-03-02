@@ -1,6 +1,5 @@
 #include <stdio.h>
 #include <time.h>
-#include <stdlib.h>
 #include "lexer.h"
 #include "parser_no.h"
 
@@ -26,12 +25,22 @@ int read_file(char *file_name, char *file_buf) {
  * Main function
  */
 int main(int argc, char *argv[]) {
-	if (argc != 2 && argc != 3) {
+	// Print project status
+	printf("\n\n\n");
+	printf("Both lexical and syntax analysis modules implemented\n");
+	printf("FIRST and FOLLOW set automated\n");
+	printf("Lexical errors reported\n");
+	printf("Syntactic errors partially reported\n");
+	printf("modules work with testcases 1, 2, 3, 4 and 5\n");
+	printf("modules partially work with testcases 6\n");
+
+	if (argc != 3) {
 		printf("Invalid arguments\n");
 		printf("Instructions: \n");
-		printf("./main source.txt\n");
+		printf("./stage1exe testcase.txt parserOutFile.txt\n");
 		return 0;
 	}
+
 	// Initialize the DFA
 	init_dfa();
 	// Read source file
@@ -42,22 +51,22 @@ int main(int argc, char *argv[]) {
 		printf("File not found\n");
 		return 0;
 	}
-	int operation = -1;
-	if (argc == 3) {
-		operation = atoll(argv[2]);
-	}
+
 	double parser_cpu_time = -1;
 	while (1) {
-		if (operation == -1) {
-			// Print menu
-			printf("0. Exit\n");
-			printf("1. Remove comments\n");
-			printf("2. Print token list\n");
-			printf("3. Verify syntactic correctness\n");
-			printf("4. Display time\n");
-			printf("Enter operation: ");
-			scanf("%d", &operation);
-		}
+		// Print menu
+		printf("\n\n\n");
+		printf("0. Exit\n");
+		printf("1. Remove comments\n");
+		printf("2. Print token list\n");
+		printf("3. Verify syntactic correctness\n");
+		printf("4. Display time\n");
+		printf("Enter operation: ");
+
+		int operation;
+		scanf("%d", &operation);
+		printf("\n\n");
+
 		if (operation == 0) {
 			break;
 		}
@@ -74,7 +83,7 @@ int main(int argc, char *argv[]) {
 				printf("Lexical analysis successful!\n");
 			}
 			else {
-				printf("Lexical analysis unsuccessful!\n");
+				printf("Lexical analysis unsuccessful! (Errors found)\n");
 			}
 		}
 		else if (operation == 3) {
@@ -87,7 +96,12 @@ int main(int argc, char *argv[]) {
 				continue;
 			}
 			Token tokens[MAX_TOKENS];
-			get_tokens(file_buf, tokens);
+			if (get_tokens(file_buf, tokens)) {
+				printf("Lexical analysis successful!\n");
+			}
+			else {
+				printf("Lexical analysis unsuccessful! (Errors found)\n");
+			}
 
 			// Restore stdout
 			freopen("/dev/tty", "w", stdout);

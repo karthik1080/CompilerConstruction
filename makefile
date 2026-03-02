@@ -1,5 +1,5 @@
-main.out: build/driver.o build/lexer.o build/parser.o build/utils.o
-	gcc build/driver.o build/lexer.o build/parser.o build/utils.o -o main.out
+stage1exe: build/driver.o build/lexer.o build/parser.o build/utils.o
+	gcc build/driver.o build/lexer.o build/parser.o build/utils.o -o stage1exe
 
 build/driver.o: driver.c | build
 	gcc -c driver.c -o build/driver.o
@@ -15,6 +15,3 @@ build:
 
 clean:
 	rm -r build
-
-run: main.out
-	./main.out $(args)
