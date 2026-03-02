@@ -3,5 +3,5 @@ Compiler Construction project for the CS F363 course at BITS Pilani, Pilani Camp
 
 ## Running instructions:
 1. Compile: `make`
-2. Run driver file: `make run file=${file_name}`
+2. Run driver file: `./stage1exe  testcase.txt  parsetreeOutFile.txt`
 3. Clean build file: `make clean`
