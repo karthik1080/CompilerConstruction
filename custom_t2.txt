@@ -1,5 +1,5 @@
-% t2.txt: Incremental testcase for control structures
-_main
+% t2.txt: Incremental testcase for control structures (Lexical errors present)
+_()main
     type int: b2;
     b2 <--- 0;
 

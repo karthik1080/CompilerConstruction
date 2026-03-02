@@ -1,3 +1,11 @@
+# Authors:
+# Siddhant Attavar: 2023A7TS0659P
+# Karthik Tenneti: 2023A7PS0650P
+# Neeharika Maram: 2023A7PS0644P
+# Kunal Verma: 2023A7PS0565P
+# Samhita Ganduri: 2023A7PS0046P
+# Aashritha Lakshmi Mallampati: 2023A7PS0583P
+
 stage1exe: build/driver.o build/lexer.o build/parser.o build/utils.o
 	gcc build/driver.o build/lexer.o build/parser.o build/utils.o -o stage1exe
 
