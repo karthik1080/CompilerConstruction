@@ -1,4 +1,5 @@
 # Output files
+stage1exe
 lex_output.txt
 parsetree_output.txt
 parsetreeOutFile.txt

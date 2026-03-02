@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <time.h>
 #include "lexer.h"
-#include "parser_no.h"
+#include "parser.h"
 
 /*
  * Read file and put contents in character buffer
