@@ -1,0 +1,30 @@
+% t6.txt: Syntax errors for panic mode recovery testing
+_main
+    record #marks
+        type real: maths;
+        type real: physics % Error 1: Missing semicolon
+        type real: chemistry;
+    % Error 2: Missing endrecord here
+    
+    type int: b2;
+    type int: c3;
+
+    b2 <--- 10;
+    c3 <--- 20;
+
+    if (b2 < c3)
+    then
+        b2 <--- b2 + 1;
+    % Error 3: Missing endif
+    
+    while (b2 < 30 % Error 4: Missing closing parenthesis ')'
+        b2 <--- b2 + 2;
+    % Error 5: Missing endwhile
+
+    write(b2);
+
+    % Error 6: Missing closing bracket ']' in output parameters
+    [c3 <--- call _dummy with parameters [b2];
+
+    return;
+end
