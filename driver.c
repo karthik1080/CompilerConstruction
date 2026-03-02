@@ -31,8 +31,8 @@ int main(int argc, char *argv[]) {
 	printf("FIRST and FOLLOW set automated\n");
 	printf("Lexical errors reported\n");
 	printf("Syntactic errors partially reported\n");
-	printf("modules work with testcases 1, 2, 3, 4 and 5\n");
-	printf("modules partially work with testcases 6\n");
+	printf("modules work with testcases 2, 3, 4, 5 \n");
+	printf("modules partially work with testcases 1 and 6 (errors reported)\n");
 
 	if (argc != 3) {
 		printf("Invalid arguments\n");
@@ -96,7 +96,9 @@ int main(int argc, char *argv[]) {
 				continue;
 			}
 			Token tokens[MAX_TOKENS];
-			if (get_tokens(file_buf, tokens)) {
+			int lexer_status = get_tokens(file_buf, tokens);
+			freopen("/dev/tty", "w", stdout);
+			if (lexer_status) {
 				printf("Lexical analysis successful!\n");
 			}
 			else {
@@ -104,7 +106,6 @@ int main(int argc, char *argv[]) {
 			}
 
 			// Restore stdout
-			freopen("/dev/tty", "w", stdout);
 
 			printf("Lexer output written to '%s'\n", lex_out);
 
