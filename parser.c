@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include "lexer.h"
 #include <stdlib.h>
+#include "parser_no.h"
 
 #define MAX_PRODUCTIONS 100
 #define MAX_SYMBOLS 130
@@ -541,9 +542,9 @@ void printParseTable(FirstAndFollow *FF,int parseTable[MAX_SYMBOLS][MAX_SYMBOLS]
 //================== preditive parser =========
 
 typedef struct parseTreeNode {
-    int isLeaf;                 // 1 = terminal, 0 = non-terminal
-    int symbol;                 // terminal or non-terminal id
-    Token tk;                   // valid if leaf
+    int isLeaf;                       // 1 = terminal
+    char symbol[MAX_LEN];             // store grammar symbol as string
+    Token tk;                         // valid only if leaf
     struct parseTreeNode *parent;
     struct parseTreeNode *child;
     struct parseTreeNode *sibling;
@@ -551,14 +552,26 @@ typedef struct parseTreeNode {
 
 typedef struct StackNode {
     char symbol[MAX_LEN];
+    struct parseTreeNode *treeNode;
     struct StackNode *next;
 } StackNode;
 
-StackNode* push(StackNode *top, char *symbol) {
+StackNode* push(StackNode *top, char *symbol, parseTreeNode *node) {
     StackNode *newNode = malloc(sizeof(StackNode));
     strcpy(newNode->symbol, symbol);
+    newNode->treeNode = node;
     newNode->next = top;
     return newNode;
+}
+
+parseTreeNode* createNode(char *symbol, parseTreeNode *parent) {
+    parseTreeNode *node = malloc(sizeof(parseTreeNode));
+    strcpy(node->symbol, symbol);
+    node->isLeaf = 0;
+    node->parent = parent;
+    node->child = NULL;
+    node->sibling = NULL;
+    return node;
 }
 
 StackNode* pop(StackNode *top) {
@@ -581,119 +594,184 @@ int isTerminalSymbol(FirstAndFollow *FF, char *symbol) {
     return getTerminalIndex(FF, symbol) != -1;
 }
 
-void parseInputSourceCode(char *testcaseFile,
-                          Grammar G,
-                          FirstAndFollow *FF,
-                          int parseTable[MAX_SYMBOLS][MAX_SYMBOLS])
+parseTreeNode* parseInputSourceCode(char *testcaseFile,
+                                    Grammar G,
+                                    FirstAndFollow *FF,
+                                    int parseTable[MAX_SYMBOLS][MAX_SYMBOLS])
 {
     Token tokens[10000];
     int tokenCount = 0;
-    //init_dfa();
+
     if(!get_tokens(testcaseFile, tokens)) {
         printf("Lexical errors found.\n");
-        return;
+        return NULL;
     }
+
+    tokens[tokenCount].token_id = -1;
+    strcpy(tokens[tokenCount].lexeme, "$");
 
     int tokenIndex = 0;
 
     StackNode *stack = NULL;
 
-    /* Push $ */
-    stack = push(stack, "$");
+    /* Create root */
+    parseTreeNode *root = createNode(G.rules[0][0], NULL);
 
-    /* Push start symbol */
-    stack = push(stack, G.rules[0][0]);
+    stack = push(stack, "$", NULL);
+    stack = push(stack, G.rules[0][0], root);
 
     while(stack != NULL) {
 
+        StackNode *topStack = stack;
         char topSymbol[MAX_LEN];
-        strcpy(topSymbol, stack->symbol);
-        int tokenCount = 0;
-        while(tokens[tokenCount].lexeme[0] != '\0')
-            tokenCount++;
+        strcpy(topSymbol, topStack->symbol);
 
-        tokens[tokenCount].token_id = -1; 
-        if(tokenIndex > tokenCount) {
-            printf("Unexpected end of input\n");
-            return;
-        }
+        parseTreeNode *currentTreeNode = topStack->treeNode;
 
         Token currentToken = tokens[tokenIndex];
-        while(currentToken.token_id == TK_COMMENT) {
-            tokenIndex++;
-            currentToken = tokens[tokenIndex];
-        }   
-        /* If top is $ */
-        if(strcmp(topSymbol, "$") == 0) {
 
+        /* If $ */
+        if(strcmp(topSymbol, "$") == 0) {
             if(currentToken.token_id == -1) {
                 printf("Input source code is syntactically correct...........\n");
+                return root;
             } else {
-                printf("Syntax Error at line %d: extra input after parsing\n",
-                       currentToken.lineno);
+                printf("Syntax Error: extra input\n");
+                return NULL;
             }
-            return;
         }
 
-        /* If top is terminal */
+        /* If terminal */
         if(!isNonTerminal(topSymbol)) {
 
-            if(strcmp(topSymbol, tokenIDToString(currentToken.token_id)) == 0) {
+            if(strcmp(topSymbol, token_name[currentToken.token_id]) == 0) {
+
+                currentTreeNode->isLeaf = 1;
+                currentTreeNode->tk = currentToken;
 
                 stack = pop(stack);
                 tokenIndex++;
             }
             else {
-                printf("Syntax Error at line %d: expected %s but found %s\n",
-                       currentToken.lineno,
-                       topSymbol,
-                       currentToken.lexeme);
-                return;
+                printf("Syntax Error at line %d\n", currentToken.lineno);
+                return NULL;
             }
         }
 
-        /* If top is non-terminal */
+        /* If non-terminal */
         else {
 
             int A = getNonTerminalIndex(FF, topSymbol);
-
-            int t = getTerminalIndex(FF, tokenIDToString(currentToken.token_id));
-
-            if(t == -1) {
-                printf("Syntax Error at line %d: unknown token %s\n",
-                       currentToken.lineno,
-                       tokenIDToString(currentToken.token_id));
-                return;
-            }
+            int t = getTerminalIndex(FF, token_name[currentToken.token_id]);
 
             int prodIndex = parseTable[A][t];
 
             if(prodIndex == -1) {
-                printf("Syntax Error at line %d near %s\n",
-                       currentToken.lineno,
-                       currentToken.lexeme);
-                return;
+                printf("Syntax Error at line %d\n", currentToken.lineno);
+                return NULL;
             }
 
             stack = pop(stack);
 
-            /* Push RHS in reverse */
+            /* Count RHS */
             int count = 0;
             while(G.rules[prodIndex][count+1][0] != '\0')
                 count++;
 
-            for(int i = count; i >= 1; i--) {
+            parseTreeNode *prevChild = NULL;
 
-                if(strcmp(G.rules[prodIndex][i], "eps") != 0)
-                    stack = push(stack, G.rules[prodIndex][i]);
+            /* Create children LEFT → RIGHT */
+            for(int i = 1; i <= count; i++) {
+
+                if(strcmp(G.rules[prodIndex][i], "eps") == 0) {
+
+                    parseTreeNode *epsNode =
+                        createNode("eps", currentTreeNode);
+                    epsNode->isLeaf = 1;
+
+                    currentTreeNode->child = epsNode;
+                    continue;
+                }
+
+                parseTreeNode *child =
+                    createNode(G.rules[prodIndex][i], currentTreeNode);
+
+                if(prevChild == NULL)
+                    currentTreeNode->child = child;
+                else
+                    prevChild->sibling = child;
+
+                prevChild = child;
+            }
+
+            /* Push children RIGHT → LEFT */
+            parseTreeNode *child = currentTreeNode->child;
+            parseTreeNode *children[100];
+            int c = 0;
+
+            while(child != NULL) {
+                children[c++] = child;
+                child = child->sibling;
+            }
+
+            for(int i = c-1; i >= 0; i--) {
+                if(strcmp(children[i]->symbol, "eps") != 0)
+                    stack = push(stack,
+                                 children[i]->symbol,
+                                 children[i]);
             }
         }
     }
+
+    return NULL;
+}
+void inorderTraversal(parseTreeNode *node, FILE *fp);
+void printParseTree(parseTreeNode *root, char *outfile)
+{
+    FILE *fp = fopen(outfile, "w");
+    if(fp == NULL) {
+        printf("Could not open output file\n");
+        return;
+    }
+
+    inorderTraversal(root, fp);
+
+    fclose(fp);
 }
 
+void inorderTraversal(parseTreeNode *node, FILE *fp)
+{
+    if(node == NULL)
+        return;
 
+    parseTreeNode *child = node->child;
 
+    while(child != NULL) {
+        inorderTraversal(child, fp);
+        child = child->sibling;
+    }
 
+    char parentSymbol[MAX_LEN];
+
+    if(node->parent == NULL)
+        strcpy(parentSymbol, "ROOT");
+    else
+        strcpy(parentSymbol, node->parent->symbol);
+
+    fprintf(fp,
+        "%-15s %-10d %-15s %-15s %-20s %-5s %-20s\n",
+        node->isLeaf ? node->tk.lexeme : "----",
+        node->isLeaf ? node->tk.lineno : 0,
+        node->isLeaf ? token_name[node->tk.token_id] : "----",
+        (node->isLeaf &&
+         (node->tk.token_id == TK_NUM ||
+          node->tk.token_id == TK_RNUM))
+         ? node->tk.lexeme : "----",
+        parentSymbol,
+        node->isLeaf ? "yes" : "no",
+        node->symbol
+    );
+}
 
 /* ================= MAIN ================= */
 

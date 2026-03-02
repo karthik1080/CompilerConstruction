@@ -1,8 +1,8 @@
 #include <stdio.h>
 #include <time.h>
+#include <stdlib.h>
 #include "lexer.h"
-#include "parser.h"
-
+#include "parser_no.h"
 /*
  * Read file and put contents in character buffer
  */
@@ -87,7 +87,15 @@ int main(int argc, char *argv[]) {
 		else if (operation == 3) {
 			// Verify syntactic correctness
 			// TODO
-			main_parser();
+			clock_t start_time, end_time;
+
+    		start_time = clock();  
+			main_parser(file_buf);
+			end_time = clock();           
+			parser_cpu_time = (double)(end_time - start_time);
+
+			printf("\nParsing completed.\n");
+			
 		}
 		else if (operation == 4) {
 			// Display time
