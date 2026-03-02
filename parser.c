@@ -1,819 +1,398 @@
 #include <stdio.h>
-#include <string.h>
-#include <ctype.h>
-#include "lexer.h"
 #include <stdlib.h>
-#include "parser_no.h"
+#include <string.h>
 
-#define MAX_PRODUCTIONS 100
-#define MAX_SYMBOLS 130
-#define MAX_LEN 80
+#define MAX_PRODUCTIONS  250
+#define MAX_SYMBOLS      150
+#define MAX_LEN          100
+#define MAX_TREE_NODES   200000
+#define STACK_SIZE       10000
+#define TOK_LEN          100
+#define MAX_TOKENS       10000
 
-/* ================= STRUCT ================= */
+/* -------------------------------------------------------
+ * Token — uses string token name to avoid enum mismatch
+ * ------------------------------------------------------- */
+typedef struct {
+    char token_name[MAX_LEN];
+    int  lineno;
+    char lexeme[TOK_LEN];
+} Token;
 
+/* -------------------------------------------------------
+ * Grammar structures
+ * ------------------------------------------------------- */
 typedef struct {
     char rules[MAX_PRODUCTIONS][MAX_SYMBOLS][MAX_LEN];
-    int productionCount;
-} Grammar;
-
-Grammar G;
+    int  productionCount;
+} grammar;
 
 typedef struct {
-    int FIRST[MAX_SYMBOLS][MAX_SYMBOLS];
-    int FOLLOW[MAX_SYMBOLS][MAX_SYMBOLS];
-
+    int  FIRST[MAX_SYMBOLS][MAX_SYMBOLS];
+    int  FOLLOW[MAX_SYMBOLS][MAX_SYMBOLS];
     char nonTerminals[MAX_SYMBOLS][MAX_LEN];
-    int nonTerminalCount;
-
+    int  ntCount;
     char terminals[MAX_SYMBOLS][MAX_LEN];
-    int terminalCount;
-
-    int epsilonIndex;
-    int dollarIndex;
+    int  tCount;
+    int  epsIdx;
+    int  dolIdx;
 } FirstAndFollow;
 
-/* ================= HELPERS ================= */
-
-int isNonTerminal(char *symbol) {
-    return symbol[0] == '<';
-}
-
-
-int exists(char arr[][MAX_LEN], int count, char *symbol) {
-    for(int i=0; i<count; i++)
-        if(strcmp(arr[i], symbol) == 0)
-            return 1;
-    return 0;
-}
-
-void trim(char *str) {
-    int len = strlen(str);
-    int start = 0;
-    while(start < len && isspace(str[start])) start++;
-
-    int end = len - 1;
-    while(end >= start && isspace(str[end])) end--;
-
-    int i = 0;
-    while(start <= end)
-        str[i++] = str[start++];
-
-    str[i] = '\0';
-}
-
-/* ================= READ GRAMMAR ================= */
-
-void readGrammar(FILE *fp) {
-
-    G.productionCount = 0;
-    memset(G.rules, 0, sizeof(G.rules));
-
-    char line[500];
-
-    while (fgets(line, sizeof(line), fp)) {
-
-        if(strlen(line) <= 1) continue;
-
-        char *arrow = strstr(line, "===>");
-        if(arrow == NULL) continue;
-
-        *arrow = '\0';
-
-        char lhs[500];
-        strncpy(lhs, line, sizeof(lhs)-1);
-        lhs[sizeof(lhs)-1] = '\0';
-        trim(lhs);
-
-        char *rhs = arrow + 4;
-        trim(rhs);
-
-        char currentAlt[500];
-        int k = 0;
-
-        size_t len = strlen(rhs);
-
-        for(size_t i = 0; i <= len; i++) {
-
-            if(rhs[i] == '|' || rhs[i] == '\0') {
-
-                currentAlt[k] = '\0';
-                trim(currentAlt);
-
-                int symbolIndex = 0;
-
-                strcpy(G.rules[G.productionCount][symbolIndex++], lhs);
-
-                char temp[500];
-                strcpy(temp, currentAlt);
-
-                char *token = strtok(temp, " \t\r\n");
-
-                while(token != NULL && symbolIndex < MAX_SYMBOLS-1) {
-                    strcpy(G.rules[G.productionCount][symbolIndex++], token);
-                    token = strtok(NULL, " \t\r\n");
-                }
-
-                G.rules[G.productionCount][symbolIndex][0] = '\0';
-                G.productionCount++;
-                k = 0;
-            }
-            else {
-                if(k < 499)
-                    currentAlt[k++] = rhs[i];
-            }
-        }
-    }
-}
-
-/* ================= SYMBOL COLLECTION ================= */
-
-/*char nonTerminals[MAX_SYMBOLS][MAX_LEN];
-int nonTerminalCount = 0;
-
-char terminals[MAX_SYMBOLS][MAX_LEN];
-int terminalCount = 0;*/
-
-void collectSymbols(Grammar G, FirstAndFollow *FF) {
-
-    for(int i = 0; i < G.productionCount; i++) {
-
-        if(!exists(FF->nonTerminals, FF->nonTerminalCount, G.rules[i][0])) {
-            strcpy(FF->nonTerminals[FF->nonTerminalCount++], G.rules[i][0]);
-        }
-
-        for(int j=1; G.rules[i][j][0] != '\0'; j++) {
-
-            char *symbol = G.rules[i][j];
-
-            if(strcmp(symbol, "eps") == 0)
-                continue;
-
-            if(isNonTerminal(symbol)) {
-
-                if(!exists(FF->nonTerminals, FF->nonTerminalCount, symbol)) {
-                    strcpy(FF->nonTerminals[FF->nonTerminalCount++], symbol);
-                }
-
-            } else {
-
-                if(!exists(FF->terminals, FF->terminalCount, symbol)) {
-                    strcpy(FF->terminals[FF->terminalCount++], symbol);
-                }
-            }
-        }
-    }
-
-    /* Add eps */
-    strcpy(FF->terminals[FF->terminalCount], "eps");
-    FF->epsilonIndex = FF->terminalCount;
-    FF->terminalCount++;
-
-    /* Add $ */
-    strcpy(FF->terminals[FF->terminalCount], "$");
-    FF->dollarIndex = FF->terminalCount;
-    FF->terminalCount++;
-    printf("Terminals collected:\n");
-    for(int i=0;i<FF->terminalCount;i++)
-        printf("%s\n", FF->terminals[i]);
-}
-
-
-
-/* ================= FIRST COMPUTATION ================= */
-
-int getNonTerminalIndex(FirstAndFollow *FF, char *symbol) {
-    for(int i = 0; i < FF->nonTerminalCount; i++)
-        if(strcmp(FF->nonTerminals[i], symbol) == 0)
-            return i;
-    return -1;
-}
-
-int getTerminalIndex(FirstAndFollow *FF, char *symbol) {
-    for(int i = 0; i < FF->terminalCount; i++)
-        if(strcmp(FF->terminals[i], symbol) == 0)
-            return i;
-    return -1;
-}
-
-void initializeFIRST(FirstAndFollow *FF) {
-    for(int i=0;i<MAX_SYMBOLS;i++)
-        for(int j=0;j<MAX_SYMBOLS;j++)
-            FF->FIRST[i][j] = 0;
-}
-
-void computeFIRST(Grammar G, FirstAndFollow *FF) {
-
-    int changed = 1;
-
-    while(changed) {
-
-        changed = 0;
-
-        for(int i = 0; i < G.productionCount; i++) {
-
-            int A = getNonTerminalIndex(FF, G.rules[i][0]);
-
-            int j = 1;
-            int allNullable = 1;
-
-            while(G.rules[i][j][0] != '\0') {
-
-                char *symbol = G.rules[i][j];
-
-                /* Case 1: epsilon production */
-                if(strcmp(symbol, "eps") == 0) {
-
-                    if(!FF->FIRST[A][FF->epsilonIndex]) {
-                        FF->FIRST[A][FF->epsilonIndex] = 1;
-                        changed = 1;
-                    }
-
-                    allNullable = 0;
-                    break;
-                }
-
-                /* Case 2: terminal */
-                if(!isNonTerminal(symbol)) {
-
-                    int t = getTerminalIndex(FF, symbol);
-
-                    if(!FF->FIRST[A][t]) {
-                        FF->FIRST[A][t] = 1;
-                        changed = 1;
-                    }
-
-                    allNullable = 0;
-                    break;
-                }
-
-                /* Case 3: non-terminal */
-                int B = getNonTerminalIndex(FF, symbol);
-
-                for(int k = 0; k < FF->terminalCount; k++) {
-
-                    if(k == FF->epsilonIndex) continue;
-
-                    if(FF->FIRST[B][k] && !FF->FIRST[A][k]) {
-                        FF->FIRST[A][k] = 1;
-                        changed = 1;
-                    }
-                }
-
-                if(FF->FIRST[B][FF->epsilonIndex]) {
-                    j++;
-                } else {
-                    allNullable = 0;
-                    break;
-                }
-            }
-
-            if(allNullable) {
-                if(!FF->FIRST[A][FF->epsilonIndex]) {
-                    FF->FIRST[A][FF->epsilonIndex] = 1;
-                    changed = 1;
-                }
-            }
-        }
-    }
-}
-//======================FOLLOW==================================
-void initializeFOLLOW(FirstAndFollow *FF) {
-    for(int i=0;i<MAX_SYMBOLS;i++)
-        for(int j=0;j<MAX_SYMBOLS;j++)
-            FF->FOLLOW[i][j] = 0;
-}
-
-int addFirstOfSequence(Grammar G, FirstAndFollow *FF,
-                       int B, int prodIndex, int startPos) {
-
-    int changed = 0;
-    int nullable = 1;
-
-    for(int j = startPos; G.rules[prodIndex][j][0] != '\0'; j++) {
-
-        char *symbol = G.rules[prodIndex][j];
-
-        if(strcmp(symbol, "eps") == 0)
-            break;
-
-        /* Terminal */
-        if(!isNonTerminal(symbol)) {
-
-            int t = getTerminalIndex(FF, symbol);
-
-            if(!FF->FOLLOW[B][t]) {
-                FF->FOLLOW[B][t] = 1;
-                changed = 1;
-            }
-
-            nullable = 0;
-            break;
-        }
-
-        /* Non-terminal */
-        int C = getNonTerminalIndex(FF, symbol);
-
-        for(int k = 0; k < FF->terminalCount; k++) {
-
-            if(k == FF->epsilonIndex) continue;
-
-            if(FF->FIRST[C][k] && !FF->FOLLOW[B][k]) {
-                FF->FOLLOW[B][k] = 1;
-                changed = 1;
-            }
-        }
-
-        if(FF->FIRST[C][FF->epsilonIndex])
-            continue;
-        else {
-            nullable = 0;
-            break;
-        }
-    }
-
-    return nullable ? 2 : (changed ? 1 : 0);
-}
-
-void computeFOLLOW(Grammar G, FirstAndFollow *FF) {
-
-    /* Start symbol gets $ */
-    FF->FOLLOW[0][FF->dollarIndex] = 1;
-
-    int changed = 1;
-
-    while(changed) {
-
-        changed = 0;
-
-        for(int i=0; i<G.productionCount; i++) {
-
-            int A = getNonTerminalIndex(FF, G.rules[i][0]);
-
-            for(int j=1; G.rules[i][j][0] != '\0'; j++) {
-
-                char *symbol = G.rules[i][j];
-
-                if(!isNonTerminal(symbol)) continue;
-
-                int B = getNonTerminalIndex(FF, symbol);
-
-                /* Case 1: Add FIRST(beta) */
-                int k = j+1;
-                int nullable = 1;
-
-                while(G.rules[i][k][0] != '\0') {
-
-                    char *next = G.rules[i][k];
-
-                    if(!isNonTerminal(next)) {
-
-                        int t = getTerminalIndex(FF, next);
-
-                        if(!FF->FOLLOW[B][t]) {
-                            FF->FOLLOW[B][t] = 1;
-                            changed = 1;
-                        }
-
-                        nullable = 0;
-                        break;
-                    }
-
-                    int C = getNonTerminalIndex(FF, next);
-
-                    for(int x=0;x<FF->terminalCount;x++) {
-
-                        if(x == FF->epsilonIndex) continue;
-
-                        if(FF->FIRST[C][x] && !FF->FOLLOW[B][x]) {
-                            FF->FOLLOW[B][x] = 1;
-                            changed = 1;
-                        }
-                    }
-
-                    if(FF->FIRST[C][FF->epsilonIndex])
-                        k++;
-                    else {
-                        nullable = 0;
-                        break;
-                    }
-                }
-
-                /* Case 2: beta nullable */
-                if(nullable) {
-
-                    for(int x=0;x<FF->terminalCount;x++) {
-
-                        if(FF->FOLLOW[A][x] && !FF->FOLLOW[B][x]) {
-                            FF->FOLLOW[B][x] = 1;
-                            changed = 1;
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-
-void printFirstAndFollow(FirstAndFollow *FF) {
-
-    for(int i=0;i<FF->nonTerminalCount;i++) {
-
-        printf("FIRST(%s) = { ", FF->nonTerminals[i]);
-        for(int j=0;j<FF->terminalCount;j++)
-            if(FF->FIRST[i][j])
-                printf("%s ", FF->terminals[j]);
-        printf("}\n");
-
-        printf("FOLLOW(%s) = { ", FF->nonTerminals[i]);
-        for(int j=0;j<FF->terminalCount;j++)
-            if(FF->FOLLOW[i][j])
-                printf("%s ", FF->terminals[j]);
-        printf("}\n\n");
-    }
-}
-
-//==================Parse Table===========
-int parseTable[MAX_SYMBOLS][MAX_SYMBOLS];
-int addFirstOfRHS(Grammar G, FirstAndFollow *FF,
-                  int prodIndex, int *result)
-{
-    int nullable = 1;
-
-    for(int j = 1; G.rules[prodIndex][j][0] != '\0'; j++) {
-
-        char *symbol = G.rules[prodIndex][j];
-
-        if(strcmp(symbol, "eps") == 0) {
-            result[FF->epsilonIndex] = 1;
-            return 1;
-        }
-
-        if(!isNonTerminal(symbol)) {
-            int t = getTerminalIndex(FF, symbol);
-            result[t] = 1;
-            return 0;
-        }
-
-        int B = getNonTerminalIndex(FF, symbol);
-
-        for(int k=0; k<FF->terminalCount; k++) {
-            if(k == FF->epsilonIndex) continue;
-            if(FF->FIRST[B][k])
-                result[k] = 1;
-        }
-
-        if(!FF->FIRST[B][FF->epsilonIndex])
-            return 0;
-    }
-
-    return nullable;
-}
-void createParseTable(Grammar G,
-                      FirstAndFollow *FF,
-                      int parseTable[MAX_SYMBOLS][MAX_SYMBOLS])
-{
-    /* Initialize table */
-    for(int i=0;i<MAX_SYMBOLS;i++)
-        for(int j=0;j<MAX_SYMBOLS;j++)
-            parseTable[i][j] = -1;
-
-    for(int i=0; i<G.productionCount; i++) {
-
-        int A = getNonTerminalIndex(FF, G.rules[i][0]);
-
-        int firstSet[MAX_SYMBOLS] = {0};
-
-        int nullable = addFirstOfRHS(G, FF, i, firstSet);
-
-        /* Case 1: FIRST(alpha) - eps */
-        for(int t=0; t<FF->terminalCount; t++) {
-
-            if(t == FF->epsilonIndex) continue;
-
-            if(firstSet[t]) {
-
-                if(parseTable[A][t] != -1) {
-                    printf("LL(1) conflict at (%s, %s)\n",
-                           FF->nonTerminals[A],
-                           FF->terminals[t]);
-                }
-
-                parseTable[A][t] = i;
-            }
-        }
-
-        /* Case 2: If nullable */
-        if(nullable || firstSet[FF->epsilonIndex]) {
-
-            for(int t=0; t<FF->terminalCount; t++) {
-
-                if(FF->FOLLOW[A][t]) {
-
-                    if(parseTable[A][t] != -1) {
-                        printf("LL(1) conflict at (%s, %s)\n",
-                               FF->nonTerminals[A],
-                               FF->terminals[t]);
-                    }
-
-                    parseTable[A][t] = i;
-                }
-            }
-        }
-    }
-}
-void printParseTable(FirstAndFollow *FF,int parseTable[MAX_SYMBOLS][MAX_SYMBOLS])
-{
-    for(int i=0; i<FF->nonTerminalCount; i++) {
-
-        for(int j=0; j<FF->terminalCount; j++) {
-
-            if(parseTable[i][j] != -1) {
-
-                printf("M[%s, %s] = Production %d\n",
-                       FF->nonTerminals[i],
-                       FF->terminals[j],
-                       parseTable[i][j]);
-            }
-        }
-    }
-}
-
-//================== preditive parser =========
-
-typedef struct parseTreeNode {
-    int isLeaf;                       // 1 = terminal
-    char symbol[MAX_LEN];             // store grammar symbol as string
-    Token tk;                         // valid only if leaf
-    struct parseTreeNode *parent;
-    struct parseTreeNode *child;
-    struct parseTreeNode *sibling;
-} parseTreeNode;
-
-typedef struct StackNode {
+typedef int table[MAX_SYMBOLS][MAX_SYMBOLS];
+
+/* -------------------------------------------------------
+ * Parse Tree Node
+ * ------------------------------------------------------- */
+typedef struct ParseTreeNode {
     char symbol[MAX_LEN];
-    struct parseTreeNode *treeNode;
-    struct StackNode *next;
-} StackNode;
+    int  isLeaf;
+    Token tokenInfo;
+    struct ParseTreeNode *firstChild;
+    struct ParseTreeNode *nextSibling;
+    struct ParseTreeNode *parent;
+} *parseTree;
 
-StackNode* push(StackNode *top, char *symbol, parseTreeNode *node) {
-    StackNode *newNode = malloc(sizeof(StackNode));
-    strcpy(newNode->symbol, symbol);
-    newNode->treeNode = node;
-    newNode->next = top;
-    return newNode;
-}
+/* -------------------------------------------------------
+ * Globals
+ * ------------------------------------------------------- */
+grammar        G;
+FirstAndFollow FF;
+table          T;
 
-parseTreeNode* createNode(char *symbol, parseTreeNode *parent) {
-    parseTreeNode *node = malloc(sizeof(parseTreeNode));
-    strcpy(node->symbol, symbol);
-    node->isLeaf = 0;
-    node->parent = parent;
-    node->child = NULL;
-    node->sibling = NULL;
-    return node;
-}
+static struct ParseTreeNode nodePool[MAX_TREE_NODES];
+static int nodePoolIdx = 0;
 
-StackNode* pop(StackNode *top) {
-    if(top == NULL) return NULL;
-    StackNode *temp = top;
-    top = top->next;
-    free(temp);
-    return top;
-}
-extern const char* token_name[];
+Token rawTokenStream[MAX_TOKENS];
+Token cleanTokenStream[MAX_TOKENS];
 
-char* tokenIDToString(Token_ID id) {
-    return (char*)token_name[id];
-}
-
-
-
-
-int isTerminalSymbol(FirstAndFollow *FF, char *symbol) {
-    return getTerminalIndex(FF, symbol) != -1;
-}
-
-parseTreeNode* parseInputSourceCode(char *testcaseFile,
-                                    Grammar G,
-                                    FirstAndFollow *FF,
-                                    int parseTable[MAX_SYMBOLS][MAX_SYMBOLS])
-{
-    Token tokens[10000];
-    int tokenCount = 0;
-
-    if(!get_tokens(testcaseFile, tokens)) {
-        printf("Lexical errors found.\n");
-        return NULL;
+/* -------------------------------------------------------
+ * load_tokens_from_file
+ * Reads lines: "Token at line X: TK_NAME -> 'lexeme'"
+ * ------------------------------------------------------- */
+int load_tokens_from_file(const char *filename, Token tokens[]) {
+    FILE *fp = fopen(filename, "r");
+    if (!fp) { printf("Error: Could not open %s\n", filename); return 0; }
+    char line[512];
+    int  count = 0;
+    while (fgets(line, sizeof(line), fp)) {
+        int  lineno;
+        char tok_name[MAX_LEN], lexeme[TOK_LEN];
+        if (sscanf(line, "Token at line %d: %s -> '%[^']'", &lineno, tok_name, lexeme) == 3) {
+            tokens[count].lineno = lineno;
+            strcpy(tokens[count].token_name, tok_name);
+            strcpy(tokens[count].lexeme,     lexeme);
+            count++;
+            if (count >= MAX_TOKENS) { printf("Warning: Max tokens reached.\n"); break; }
+        }
     }
+    fclose(fp);
+    /* sentinel */
+    strcpy(tokens[count].token_name, "$");
+    strcpy(tokens[count].lexeme,     "$");
+    tokens[count].lineno = -1;
+    return 1;
+}
 
-    tokens[tokenCount].token_id = -1;
-    strcpy(tokens[tokenCount].lexeme, "$");
+/* -------------------------------------------------------
+ * Parse Tree helpers
+ * ------------------------------------------------------- */
+parseTree createNode(const char *sym, int isLeaf, parseTree parent) {
+    if (nodePoolIdx >= MAX_TREE_NODES) return NULL;
+    parseTree n   = &nodePool[nodePoolIdx++];
+    strcpy(n->symbol, sym);
+    n->isLeaf     = isLeaf;
+    n->parent     = parent;
+    n->firstChild = n->nextSibling = NULL;
+    n->tokenInfo.token_name[0] = '\0';
+    n->tokenInfo.lexeme[0]     = '\0';
+    n->tokenInfo.lineno        = -1;
+    return n;
+}
 
-    int tokenIndex = 0;
+void addChild(parseTree parent, parseTree child) {
+    if (!parent->firstChild) { parent->firstChild = child; return; }
+    parseTree t = parent->firstChild;
+    while (t->nextSibling) t = t->nextSibling;
+    t->nextSibling = child;
+}
 
-    StackNode *stack = NULL;
+/* -------------------------------------------------------
+ * Grammar helpers
+ * ------------------------------------------------------- */
+int isNT(const char *s) { return s[0] == '<'; }
 
-    /* Create root */
-    parseTreeNode *root = createNode(G.rules[0][0], NULL);
+int getIdx(char arr[][MAX_LEN], int count, const char *s) {
+    for (int i = 0; i < count; i++) if (strcmp(arr[i], s) == 0) return i;
+    return -1;
+}
 
-    stack = push(stack, "$", NULL);
-    stack = push(stack, G.rules[0][0], root);
-
-    while(stack != NULL) {
-
-        StackNode *topStack = stack;
-        char topSymbol[MAX_LEN];
-        strcpy(topSymbol, topStack->symbol);
-
-        parseTreeNode *currentTreeNode = topStack->treeNode;
-
-        Token currentToken = tokens[tokenIndex];
-
-        /* If $ */
-        if(strcmp(topSymbol, "$") == 0) {
-            if(currentToken.token_id == -1) {
-                printf("Input source code is syntactically correct...........\n");
-                return root;
+void readGrammar(const char *filename) {
+    FILE *fp = fopen(filename, "r");
+    if (!fp) { printf("Error: Could not open grammar %s\n", filename); exit(1); }
+    char line[512];
+    G.productionCount = 0;
+    while (fgets(line, sizeof(line), fp)) {
+        char *arrow = strstr(line, "===>");
+        if (!arrow) continue;
+        *arrow = '\0';
+        char lhs[MAX_LEN]; sscanf(line, "%s", lhs);
+        char *rhsPart = arrow + 4;
+        char *tok = strtok(rhsPart, " \t\n\r");
+        int symIdx = 0;
+        strcpy(G.rules[G.productionCount][symIdx++], lhs);
+        while (tok) {
+            if (strcmp(tok, "|") == 0) {
+                G.productionCount++;
+                symIdx = 0;
+                strcpy(G.rules[G.productionCount][symIdx++], lhs);
             } else {
-                printf("Syntax Error: extra input\n");
-                return NULL;
+                strcpy(G.rules[G.productionCount][symIdx++], tok);
+            }
+            tok = strtok(NULL, " \t\n\r");
+        }
+        G.productionCount++;
+    }
+    fclose(fp);
+}
+
+/* -------------------------------------------------------
+ * ComputeFirstAndFollowSets
+ * ------------------------------------------------------- */
+FirstAndFollow ComputeFirstAndFollowSets(grammar g) {
+    FirstAndFollow f;
+    memset(&f, 0, sizeof(f));
+    f.epsIdx = -1; f.dolIdx = -1;
+
+    for (int i = 0; i < g.productionCount; i++) {
+        if (getIdx(f.nonTerminals, f.ntCount, g.rules[i][0]) == -1)
+            strcpy(f.nonTerminals[f.ntCount++], g.rules[i][0]);
+        for (int j = 1; strlen(g.rules[i][j]) > 0; j++) {
+            char *s = g.rules[i][j];
+            if (isNT(s)) {
+                if (getIdx(f.nonTerminals, f.ntCount, s) == -1)
+                    strcpy(f.nonTerminals[f.ntCount++], s);
+            } else if (strcmp(s, "eps") != 0 && getIdx(f.terminals, f.tCount, s) == -1) {
+                strcpy(f.terminals[f.tCount++], s);
             }
         }
+    }
+    strcpy(f.terminals[f.tCount], "eps"); f.epsIdx = f.tCount++;
+    strcpy(f.terminals[f.tCount], "$");   f.dolIdx = f.tCount++;
 
-        /* If terminal */
-        if(!isNonTerminal(topSymbol)) {
-
-            if(strcmp(topSymbol, token_name[currentToken.token_id]) == 0) {
-
-                currentTreeNode->isLeaf = 1;
-                currentTreeNode->tk = currentToken;
-
-                stack = pop(stack);
-                tokenIndex++;
-            }
-            else {
-                printf("Syntax Error at line %d\n", currentToken.lineno);
-                return NULL;
-            }
-        }
-
-        /* If non-terminal */
-        else {
-
-            int A = getNonTerminalIndex(FF, topSymbol);
-            int t = getTerminalIndex(FF, token_name[currentToken.token_id]);
-
-            int prodIndex = parseTable[A][t];
-
-            if(prodIndex == -1) {
-                printf("Syntax Error at line %d\n", currentToken.lineno);
-                return NULL;
-            }
-
-            stack = pop(stack);
-
-            /* Count RHS */
-            int count = 0;
-            while(G.rules[prodIndex][count+1][0] != '\0')
-                count++;
-
-            parseTreeNode *prevChild = NULL;
-
-            /* Create children LEFT → RIGHT */
-            for(int i = 1; i <= count; i++) {
-
-                if(strcmp(G.rules[prodIndex][i], "eps") == 0) {
-
-                    parseTreeNode *epsNode =
-                        createNode("eps", currentTreeNode);
-                    epsNode->isLeaf = 1;
-
-                    currentTreeNode->child = epsNode;
-                    continue;
+    int changed = 1;
+    while (changed) {
+        changed = 0;
+        for (int i = 0; i < g.productionCount; i++) {
+            int lhs = getIdx(f.nonTerminals, f.ntCount, g.rules[i][0]);
+            int nullable = 1;
+            for (int j = 1; strlen(g.rules[i][j]) > 0; j++) {
+                char *s = g.rules[i][j];
+                if (strcmp(s, "eps") == 0) break;
+                if (!isNT(s)) {
+                    int tid = getIdx(f.terminals, f.tCount, s);
+                    if (!f.FIRST[lhs][tid]) { f.FIRST[lhs][tid] = 1; changed = 1; }
+                    nullable = 0; break;
                 }
-
-                parseTreeNode *child =
-                    createNode(G.rules[prodIndex][i], currentTreeNode);
-
-                if(prevChild == NULL)
-                    currentTreeNode->child = child;
-                else
-                    prevChild->sibling = child;
-
-                prevChild = child;
+                int rhs = getIdx(f.nonTerminals, f.ntCount, s);
+                for (int k = 0; k < f.tCount; k++)
+                    if (k != f.epsIdx && f.FIRST[rhs][k] && !f.FIRST[lhs][k]) { f.FIRST[lhs][k] = 1; changed = 1; }
+                if (!f.FIRST[rhs][f.epsIdx]) { nullable = 0; break; }
             }
-
-            /* Push children RIGHT → LEFT */
-            parseTreeNode *child = currentTreeNode->child;
-            parseTreeNode *children[100];
-            int c = 0;
-
-            while(child != NULL) {
-                children[c++] = child;
-                child = child->sibling;
-            }
-
-            for(int i = c-1; i >= 0; i--) {
-                if(strcmp(children[i]->symbol, "eps") != 0)
-                    stack = push(stack,
-                                 children[i]->symbol,
-                                 children[i]);
-            }
+            if (nullable && !f.FIRST[lhs][f.epsIdx]) { f.FIRST[lhs][f.epsIdx] = 1; changed = 1; }
         }
     }
 
-    return NULL;
-}
-void inorderTraversal(parseTreeNode *node, FILE *fp);
-void printParseTree(parseTreeNode *root, char *outfile)
-{
-    FILE *fp = fopen(outfile, "w");
-    if(fp == NULL) {
-        printf("Could not open output file\n");
-        return;
+    f.FOLLOW[0][f.dolIdx] = 1;
+    changed = 1;
+    while (changed) {
+        changed = 0;
+        for (int i = 0; i < g.productionCount; i++) {
+            int lhs = getIdx(f.nonTerminals, f.ntCount, g.rules[i][0]);
+            for (int j = 1; strlen(g.rules[i][j]) > 0; j++) {
+                if (!isNT(g.rules[i][j])) continue;
+                int B = getIdx(f.nonTerminals, f.ntCount, g.rules[i][j]);
+                int k = j + 1, nullable = 1;
+                while (strlen(g.rules[i][k]) > 0) {
+                    if (!isNT(g.rules[i][k])) {
+                        int tid = getIdx(f.terminals, f.tCount, g.rules[i][k]);
+                        if (!f.FOLLOW[B][tid]) { f.FOLLOW[B][tid] = 1; changed = 1; }
+                        nullable = 0; break;
+                    }
+                    int C = getIdx(f.nonTerminals, f.ntCount, g.rules[i][k]);
+                    for (int t = 0; t < f.tCount; t++)
+                        if (t != f.epsIdx && f.FIRST[C][t] && !f.FOLLOW[B][t]) { f.FOLLOW[B][t] = 1; changed = 1; }
+                    if (!f.FIRST[C][f.epsIdx]) { nullable = 0; break; }
+                    k++;
+                }
+                if (nullable)
+                    for (int t = 0; t < f.tCount; t++)
+                        if (f.FOLLOW[lhs][t] && !f.FOLLOW[B][t]) { f.FOLLOW[B][t] = 1; changed = 1; }
+            }
+        }
     }
-
-    inorderTraversal(root, fp);
-
-    fclose(fp);
+    return f;
 }
 
-void inorderTraversal(parseTreeNode *node, FILE *fp)
-{
-    if(node == NULL)
-        return;
-
-    parseTreeNode *child = node->child;
-
-    while(child != NULL) {
-        inorderTraversal(child, fp);
-        child = child->sibling;
+/* -------------------------------------------------------
+ * createParseTable
+ * ------------------------------------------------------- */
+void createParseTable(FirstAndFollow f, table t) {
+    for (int i = 0; i < MAX_SYMBOLS; i++)
+        for (int j = 0; j < MAX_SYMBOLS; j++) t[i][j] = -1;
+    for (int i = 0; i < G.productionCount; i++) {
+        int u = getIdx(f.nonTerminals, f.ntCount, G.rules[i][0]);
+        int firstSet[MAX_SYMBOLS] = {0};
+        int isNullable = 1;
+        for (int j = 1; strlen(G.rules[i][j]) > 0; j++) {
+            char *s = G.rules[i][j];
+            if (strcmp(s, "eps") == 0) break;
+            if (!isNT(s)) {
+                firstSet[getIdx(f.terminals, f.tCount, s)] = 1;
+                isNullable = 0; break;
+            }
+            int v = getIdx(f.nonTerminals, f.ntCount, s);
+            for (int k = 0; k < f.tCount; k++) if (k != f.epsIdx && f.FIRST[v][k]) firstSet[k] = 1;
+            if (!f.FIRST[v][f.epsIdx]) { isNullable = 0; break; }
+        }
+        for (int k = 0; k < f.tCount; k++) if (firstSet[k]) t[u][k] = i;
+        if (isNullable)
+            for (int k = 0; k < f.tCount; k++)
+                if (f.FOLLOW[u][k] && t[u][k] == -1) t[u][k] = i;
     }
-
-    char parentSymbol[MAX_LEN];
-
-    if(node->parent == NULL)
-        strcpy(parentSymbol, "ROOT");
-    else
-        strcpy(parentSymbol, node->parent->symbol);
-
-    fprintf(fp,
-        "%-15s %-10d %-15s %-15s %-20s %-5s %-20s\n",
-        node->isLeaf ? node->tk.lexeme : "----",
-        node->isLeaf ? node->tk.lineno : 0,
-        node->isLeaf ? token_name[node->tk.token_id] : "----",
-        (node->isLeaf &&
-         (node->tk.token_id == TK_NUM ||
-          node->tk.token_id == TK_RNUM))
-         ? node->tk.lexeme : "----",
-        parentSymbol,
-        node->isLeaf ? "yes" : "no",
-        node->symbol
-    );
 }
 
-/* ================= MAIN ================= */
+/* -------------------------------------------------------
+ * parseInputSourceCode
+ * ------------------------------------------------------- */
+typedef struct { parseTree items[STACK_SIZE]; int top; } Stack;
+void push(Stack *s, parseTree n) { s->items[++s->top] = n; }
+parseTree pop(Stack *s) { return s->items[s->top--]; }
 
-void ComputeFirstAndFollowSets(Grammar G, FirstAndFollow *FF) {
+parseTree parseInputSourceCode(char *lexFile, table t) {
+    if (!load_tokens_from_file(lexFile, rawTokenStream)) return NULL;
 
-    /* Reset counts */
-    FF->nonTerminalCount = 0;
-    FF->terminalCount = 0;
-    FF->epsilonIndex = -1;
-    FF->dollarIndex = -1;
+    /* Filter comments */
+    int validCount = 0;
+    for (int i = 0; strlen(rawTokenStream[i].token_name) > 0; i++) {
+        if (strcmp(rawTokenStream[i].token_name, "TK_COMMENT") == 0) continue;
+        cleanTokenStream[validCount++] = rawTokenStream[i];
+    }
+    strcpy(cleanTokenStream[validCount].token_name, "$");
+    strcpy(cleanTokenStream[validCount].lexeme,     "$");
+    cleanTokenStream[validCount].lineno = -1;
 
-    /* Collect symbols */
-    collectSymbols(G, FF);
+    nodePoolIdx = 0;
 
-    /* Initialize FIRST */
-    initializeFIRST(FF);
-    computeFIRST(G, FF);
+    Stack s; s.top = -1;
+    parseTree root   = createNode(FF.nonTerminals[0], 0, NULL);
+    parseTree dollar = createNode("$", 1, NULL);
+    push(&s, dollar);
+    push(&s, root);
 
-    /* Initialize FOLLOW */
-    initializeFOLLOW(FF);
-    computeFOLLOW(G, FF);
+    int tokenPtr = 0;
+    while (s.top >= 0) {
+        parseTree X        = pop(&s);
+        Token    *lookahead = &cleanTokenStream[tokenPtr];
+
+        if (X->isLeaf) {
+            if (strcmp(X->symbol, "eps") == 0) continue;
+            if (strcmp(X->symbol, lookahead->token_name) == 0) {
+                X->tokenInfo = *lookahead;
+                tokenPtr++;
+            } else {
+                fprintf(stderr, "Line %d: Syntax Error. Expected %s but got %s ('%s')\n",
+                        lookahead->lineno, X->symbol, lookahead->token_name, lookahead->lexeme);
+                return NULL;
+            }
+        } else {
+            int u = getIdx(FF.nonTerminals, FF.ntCount, X->symbol);
+            int v = getIdx(FF.terminals,    FF.tCount,  lookahead->token_name);
+            int ruleIdx = (u != -1 && v != -1) ? t[u][v] : -1;
+
+            if (ruleIdx == -1) {
+                fprintf(stderr, "Line %d: Syntax Error. Unexpected token %s ('%s') while parsing %s\n",
+                        lookahead->lineno, lookahead->token_name, lookahead->lexeme, X->symbol);
+                return NULL;
+            }
+
+            int rhsCount = 0;
+            while (strlen(G.rules[ruleIdx][rhsCount + 1]) > 0) rhsCount++;
+
+            parseTree children[MAX_SYMBOLS];
+            for (int i = 0; i < rhsCount; i++) {
+                char *sym   = G.rules[ruleIdx][i + 1];
+                children[i] = createNode(sym, !isNT(sym), X);
+                addChild(X, children[i]);
+            }
+            for (int i = rhsCount - 1; i >= 0; i--) push(&s, children[i]);
+        }
+    }
+    printf("Input source code is syntactically correct...........\n");
+    return root;
 }
 
-int main_parser(char *file_buf) {
+/* -------------------------------------------------------
+ * printParseTree — inorder traversal
+ * ------------------------------------------------------- */
+void inorder(parseTree node, FILE *out) {
+    if (!node) return;
+    if (node->firstChild) inorder(node->firstChild, out);
 
-    FirstAndFollow FF;
+    char lexeme[MAX_LEN], lineStr[16], tokenName[MAX_LEN];
+    char valueStr[MAX_LEN], parentSym[MAX_LEN], nodeSym[MAX_LEN];
 
-    FILE *fp = fopen("grammar.txt", "r");
-    readGrammar(fp);
-    fclose(fp);
+    if (node->isLeaf && strcmp(node->symbol, "eps") != 0) {
+        strcpy(lexeme,    node->tokenInfo.lexeme);
+        sprintf(lineStr,  "%d", node->tokenInfo.lineno);
+        strcpy(tokenName, node->tokenInfo.token_name);
+        if (strcmp(node->tokenInfo.token_name, "TK_NUM")  == 0 ||
+            strcmp(node->tokenInfo.token_name, "TK_RNUM") == 0)
+            strcpy(valueStr, node->tokenInfo.lexeme);
+        else
+            strcpy(valueStr, "----");
+        strcpy(nodeSym, "----");
+    } else {
+        strcpy(lexeme,    "----");
+        strcpy(lineStr,   "----");
+        strcpy(tokenName, "----");
+        strcpy(valueStr,  "----");
+        strcpy(nodeSym,   node->symbol);
+    }
+    strcpy(parentSym, node->parent ? node->parent->symbol : "ROOT");
 
-    ComputeFirstAndFollowSets(G, &FF);
+    fprintf(out, "%-20s | %-6s | %-20s | %-13s | %-26s | %-6s | %-25s\n",
+            lexeme, lineStr, tokenName, valueStr, parentSym,
+            node->isLeaf ? "yes" : "no", nodeSym);
 
-    //printFirstAndFollow(&FF);
-    int parseTable[MAX_SYMBOLS][MAX_SYMBOLS];
-
-    createParseTable(G, &FF, parseTable);
-
-    //printParseTable(&FF, parseTable);
-
-    parseInputSourceCode(file_buf, G, &FF, parseTable);
-
-    return 0;
+    if (node->nextSibling) inorder(node->nextSibling, out);
 }
 
+void printParseTree(parseTree PT, char *outfile) {
+    FILE *out = fopen(outfile, "w");
+    if (!out) { printf("Failed to create output file.\n"); return; }
+
+    fprintf(out, "%-20s | %-6s | %-20s | %-13s | %-26s | %-6s | %-25s\n",
+            "lexeme", "lineno", "tokenName", "valueIfNumber",
+            "parentNodeSymbol", "isLeaf", "NodeSymbol");
+    fprintf(out, "%.20s-+-%.6s-+-%.20s-+-%.13s-+-%.26s-+-%.6s-+-%.25s\n",
+            "--------------------","------","--------------------",
+            "-------------","--------------------------","------",
+            "-------------------------");
+
+    inorder(PT, out);
+    fclose(out);
+    printf("Parse tree written to 'parsetree_output.txt'\n");
+}
+
+/* -------------------------------------------------------
+ * main_parser — called from driver.c with lex output file path
+ * ------------------------------------------------------- */
+void main_parser(char *lexFile) {
+    readGrammar("grammar.txt");
+    FF = ComputeFirstAndFollowSets(G);
+    createParseTable(FF, T);
+
+    printf("\n--- Parsing ---\n");
+    parseTree tree = parseInputSourceCode(lexFile, T);
+    if (tree) printParseTree(tree, "parsetree_output.txt");
+}
