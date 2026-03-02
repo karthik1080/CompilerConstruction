@@ -10,9 +10,7 @@
 #define TOK_LEN          100
 #define MAX_TOKENS       10000
 
-/* -------------------------------------------------------
- * Token — uses string token name to avoid enum mismatch
- * ------------------------------------------------------- */
+
 typedef struct {
     char token_name[MAX_LEN];
     int  lineno;
@@ -269,65 +267,150 @@ void push(Stack *s, parseTree n) { s->items[++s->top] = n; }
 parseTree pop(Stack *s) { return s->items[s->top--]; }
 
 parseTree parseInputSourceCode(char *lexFile, table t) {
-    if (!load_tokens_from_file(lexFile, rawTokenStream)) return NULL;
+
+    if (!load_tokens_from_file(lexFile, rawTokenStream))
+        return NULL;
 
     /* Filter comments */
     int validCount = 0;
     for (int i = 0; strlen(rawTokenStream[i].token_name) > 0; i++) {
-        if (strcmp(rawTokenStream[i].token_name, "TK_COMMENT") == 0) continue;
+        if (strcmp(rawTokenStream[i].token_name, "TK_COMMENT") == 0)
+            continue;
         cleanTokenStream[validCount++] = rawTokenStream[i];
     }
+
     strcpy(cleanTokenStream[validCount].token_name, "$");
-    strcpy(cleanTokenStream[validCount].lexeme,     "$");
+    strcpy(cleanTokenStream[validCount].lexeme, "$");
     cleanTokenStream[validCount].lineno = -1;
 
     nodePoolIdx = 0;
 
-    Stack s; s.top = -1;
+    Stack s;
+    s.top = -1;
+
     parseTree root   = createNode(FF.nonTerminals[0], 0, NULL);
     parseTree dollar = createNode("$", 1, NULL);
+
     push(&s, dollar);
     push(&s, root);
 
     int tokenPtr = 0;
-    while (s.top >= 0) {
-        parseTree X        = pop(&s);
-        Token    *lookahead = &cleanTokenStream[tokenPtr];
+    int syntaxErrors = 0;
 
+    while (s.top >= 0) {
+
+        parseTree X = pop(&s);
+        Token *lookahead = &cleanTokenStream[tokenPtr];
+
+        /* EOF protection */
+        if (strcmp(lookahead->token_name, "$") == 0 && s.top <= 0)
+            break;
+
+        /* -------------------- TERMINAL -------------------- */
         if (X->isLeaf) {
-            if (strcmp(X->symbol, "eps") == 0) continue;
+
+            if (strcmp(X->symbol, "eps") == 0)
+                continue;
+
             if (strcmp(X->symbol, lookahead->token_name) == 0) {
+
+                /* MATCH */
                 X->tokenInfo = *lookahead;
                 tokenPtr++;
+
             } else {
-                fprintf(stderr, "Line %d: Syntax Error. Expected %s but got %s ('%s')\n",
-                        lookahead->lineno, X->symbol, lookahead->token_name, lookahead->lexeme);
-                return NULL;
+
+                /* TERMINAL PANIC MODE */
+                fprintf(stderr,
+                    "Line %d: Error: The token %s for lexeme %s does not match expected token %s\n",
+                    lookahead->lineno,
+                    lookahead->token_name,
+                    lookahead->lexeme,
+                    X->symbol);
+
+                syntaxErrors++;
+
+                /* Skip bad token */
+                tokenPtr++;
+
+                /* If not EOF, retry same terminal */
+                if (strcmp(cleanTokenStream[tokenPtr].token_name, "$") != 0)
+                    push(&s, X);
             }
-        } else {
+        }
+
+        /* -------------------- NON-TERMINAL -------------------- */
+        else {
+
             int u = getIdx(FF.nonTerminals, FF.ntCount, X->symbol);
-            int v = getIdx(FF.terminals,    FF.tCount,  lookahead->token_name);
+            int v = getIdx(FF.terminals, FF.tCount, lookahead->token_name);
+
             int ruleIdx = (u != -1 && v != -1) ? t[u][v] : -1;
 
             if (ruleIdx == -1) {
-                fprintf(stderr, "Line %d: Syntax Error. Unexpected token %s ('%s') while parsing %s\n",
-                        lookahead->lineno, lookahead->token_name, lookahead->lexeme, X->symbol);
-                return NULL;
+
+                /* NON-TERMINAL PANIC MODE */
+                fprintf(stderr,
+                    "Line %d: Error: Unexpected token %s ('%s') while parsing %s\n",
+                    lookahead->lineno,
+                    lookahead->token_name,
+                    lookahead->lexeme,
+                    X->symbol);
+
+                syntaxErrors++;
+
+                int skipped = 0;
+
+                while (1) {
+
+                    int followIdx = getIdx(
+                        FF.terminals,
+                        FF.tCount,
+                        cleanTokenStream[tokenPtr].token_name
+                    );
+
+                    /* Stop if token in FOLLOW(X) and at least one skipped */
+                    if (followIdx != -1 &&
+                        FF.FOLLOW[u][followIdx] &&
+                        skipped > 0)
+                        break;
+
+                    if (strcmp(cleanTokenStream[tokenPtr].token_name, "$") == 0)
+                        break;
+
+                    tokenPtr++;
+                    skipped++;
+                }
+
+                /* Pop X automatically (do not expand it) */
+                continue;
             }
 
+            /* -------------------- APPLY PRODUCTION -------------------- */
+
             int rhsCount = 0;
-            while (strlen(G.rules[ruleIdx][rhsCount + 1]) > 0) rhsCount++;
+            while (strlen(G.rules[ruleIdx][rhsCount + 1]) > 0)
+                rhsCount++;
 
             parseTree children[MAX_SYMBOLS];
+
             for (int i = 0; i < rhsCount; i++) {
-                char *sym   = G.rules[ruleIdx][i + 1];
+                char *sym = G.rules[ruleIdx][i + 1];
                 children[i] = createNode(sym, !isNT(sym), X);
                 addChild(X, children[i]);
             }
-            for (int i = rhsCount - 1; i >= 0; i--) push(&s, children[i]);
+
+            for (int i = rhsCount - 1; i >= 0; i--)
+                push(&s, children[i]);
         }
     }
-    printf("Input source code is syntactically correct...........\n");
+
+    /* FINAL STATUS */
+    if (syntaxErrors == 0)
+        printf("Input source code is syntactically correct...........\n");
+    else
+        printf("Parsing completed with %d syntax errors.\n", syntaxErrors);
+
     return root;
 }
 
