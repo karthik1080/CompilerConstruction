@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include "lexer.h"
 #include "parser_no.h"
+
 /*
  * Read file and put contents in character buffer
  */
@@ -11,7 +12,6 @@ int read_file(char *file_name, char *file_buf) {
 	if (fptr == NULL) {
 		return 0;
 	}
-
 	int i = 0;
 	char c;
 	while ((c = fgetc(fptr)) != EOF) {
@@ -32,10 +32,8 @@ int main(int argc, char *argv[]) {
 		printf("./main source.txt\n");
 		return 0;
 	}
-
 	// Initialize the DFA
 	init_dfa();
-
 	// Read source file
 	char *file_name = argv[1];
 	char file_buf[MAX_CHARS];
@@ -44,12 +42,10 @@ int main(int argc, char *argv[]) {
 		printf("File not found\n");
 		return 0;
 	}
-
 	int operation = -1;
 	if (argc == 3) {
 		operation = atoll(argv[2]);
 	}
-
 	double parser_cpu_time = -1;
 	while (1) {
 		if (operation == -1) {
@@ -62,10 +58,7 @@ int main(int argc, char *argv[]) {
 			printf("Enter operation: ");
 			scanf("%d", &operation);
 		}
-
 		if (operation == 0) {
-			// Exit
-			char new_buf[MAX_CHARS];
 			break;
 		}
 		else if (operation == 1) {
@@ -85,17 +78,28 @@ int main(int argc, char *argv[]) {
 			}
 		}
 		else if (operation == 3) {
-			// Verify syntactic correctness
-			// TODO
-			clock_t start_time, end_time;
+			// Step 1: run lexer and write output to file
+			const char *lex_out = "lex_output.txt";
+			FILE *fp = freopen(lex_out, "w", stdout);
+			if (!fp) {
+				printf("Error: could not open %s for writing\n", lex_out);
+				operation = -1;
+				continue;
+			}
+			Token tokens[MAX_TOKENS];
+			get_tokens(file_buf, tokens);
 
-    		start_time = clock();  
-			main_parser(file_buf);
-			end_time = clock();           
+			// Restore stdout
+			freopen("/dev/tty", "w", stdout);
+
+			printf("Lexer output written to '%s'\n", lex_out);
+
+			// Step 2: parse from that file
+			clock_t start_time = clock();
+			main_parser((char *)lex_out);
+			clock_t end_time = clock();
 			parser_cpu_time = (double)(end_time - start_time);
-
 			printf("\nParsing completed.\n");
-			
 		}
 		else if (operation == 4) {
 			// Display time
@@ -110,10 +114,8 @@ int main(int argc, char *argv[]) {
 			}
 		}
 		else {
-			// Invalid operation
 			printf("Invalid operation selected\n");
 		}
-
 		operation = -1;
 	}
 }
